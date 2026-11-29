@@ -1,0 +1,315 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Admin (Mobile) — SAID RUN 2026</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="4f545948a16a5f5d===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#0D6E4E',
+        'on-success': '#FFFFFF',
+        'success-container': '#BDFFDD',
+        'on-success-container': '#003826',
+        'warning': '#9A4A00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFDBCE',
+        'on-warning-container': '#5A1C00',
+        'light-primary': '#00543A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0D6E4E',
+        'light-on-primary-container': '#98EDC5',
+        'light-secondary': '#A73A00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD651E',
+        'light-on-secondary-container': '#571A00',
+        'light-tertiary': '#793230',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#974946',
+        'light-on-tertiary-container': '#FFD1CE',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#111C2D',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#CFDAF2',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F3FF',
+        'light-surface-container': '#E7EEFF',
+        'light-surface-container-high': '#DEE8FF',
+        'light-surface-container-highest': '#D8E3FB',
+        'light-on-surface': '#111C2D',
+        'light-surface-variant': '#DAE5DD',
+        'light-on-surface-variant': '#3F4943',
+        'light-outline': '#6F7A73',
+        'light-outline-variant': '#BEC9C1',
+        'light-inverse-surface': '#263143',
+        'light-inverse-on-surface': '#ECF1FF',
+        'light-inverse-primary': '#83D7B0',
+        'dark-primary': '#83D7B0',
+        'dark-on-primary': '#003826',
+        'dark-primary-container': '#0D6E4E',
+        'dark-on-primary-container': '#98EDC5',
+        'dark-secondary': '#FFB599',
+        'dark-on-secondary': '#5A1C00',
+        'dark-secondary-container': '#F66018',
+        'dark-on-secondary-container': '#320C00',
+        'dark-tertiary': '#FFB3AF',
+        'dark-on-tertiary': '#5A1A1A',
+        'dark-tertiary-container': '#974946',
+        'dark-on-tertiary-container': '#FFD1CE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#081425',
+        'dark-on-background': '#D8E3FB',
+        'dark-surface': '#081425',
+        'dark-surface-dim': '#081425',
+        'dark-surface-bright': '#2F3A4C',
+        'dark-surface-container-lowest': '#040E1F',
+        'dark-surface-container-low': '#111C2D',
+        'dark-surface-container': '#152031',
+        'dark-surface-container-high': '#1F2A3C',
+        'dark-surface-container-highest': '#2A3548',
+        'dark-on-surface': '#D8E3FB',
+        'dark-surface-variant': '#3F4943',
+        'dark-on-surface-variant': '#BEC9C1',
+        'dark-outline': '#88938C',
+        'dark-outline-variant': '#3F4943',
+        'dark-inverse-surface': '#D8E3FB',
+        'dark-inverse-on-surface': '#263143',
+        'dark-inverse-primary': '#086C4C',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Alata"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Instrument Sans"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased min-h-screen flex flex-col">
+
+  <!-- Mobile Admin App Bar -->
+  <header class="bg-light-inverse-surface text-light-inverse-on-surface px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+    <div class="flex items-center justify-between gap-gutter-md">
+      <a href="../halaman-utama-mobile/HalamanUtamaMobile.html" class="flex items-center gap-gutter-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfROTR6Yd_pkRXf7ZB0rvAyPhrH4T_6-P8raacm-9yzmJY-umeO8tUEzQytHLvVNrp_UtmzIE-ao1FTpkAn3ARC190vLtsr_KcUNrA9XaoPzOZK9mFeHl2oKsePbVpBVbhVDoDhcOD1cRmaDOXLjLIvrhLc_d91O_aYVU5b5UZqmf176gYXIhvkV5iud5YF5vZqb_71Uz8PdEiTaGUR1mgwJxPg6vNqRkbzhD3r1V1TIIwgFPffzz5qQ" alt="Logo SAID RUN 2026" class="w-9 h-9 rounded bg-light-surface-container-lowest p-0.5 object-contain shrink-0" data-stitch-original-src="30faed49c193a68d===../../uploads/saidrun-logo-2fa465.png">
+        <div class="flex flex-col gap-0.5">
+          <span class="font-headline text-title-md text-light-inverse-on-surface leading-tight">SAID RUN Admin</span>
+          <span class="font-label text-label-sm text-light-inverse-primary">Tim Kepesertaan</span>
+        </div>
+      </a>
+      <button type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm shrink-0">
+        <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">download</span>
+        <span>Ekspor</span>
+      </button>
+    </div>
+
+    <!-- Mobile Admin Tab Bar -->
+    <nav class="grid grid-cols-4 gap-gutter-sm pt-gutter-sm border-t border-light-inverse-on-surface/10" aria-label="Menu admin">
+      <button type="button" onclick="switchAdminTab(&#39;peserta&#39;)" id="atab-btn-peserta" class="px-2 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm text-center">Peserta</button>
+      <button type="button" onclick="switchAdminTab(&#39;pembayaran&#39;)" id="atab-btn-pembayaran" class="px-2 py-2.5 rounded text-light-inverse-on-surface font-label text-label-sm text-center">Periksa (7)</button>
+      <button type="button" onclick="switchAdminTab(&#39;racepack&#39;)" id="atab-btn-racepack" class="px-2 py-2.5 rounded text-light-inverse-on-surface font-label text-label-sm text-center">Scan QR</button>
+      <button type="button" onclick="switchAdminTab(&#39;perubahan&#39;)" id="atab-btn-perubahan" class="px-2 py-2.5 rounded text-light-inverse-on-surface font-label text-label-sm text-center">Ubah (3)</button>
+    </nav>
+  </header>
+
+  <main class="flex-1 px-gutter-md py-gutter-lg flex flex-col gap-gutter-lg">
+    <!-- 2x2 KPI Grid -->
+    <section class="grid grid-cols-2 gap-gutter-sm">
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Total Pendaftar</span>
+        <span class="font-mono text-mono-lg text-light-on-surface tabular-nums">1.282 / 1.500</span>
+      </article>
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Terverifikasi</span>
+        <span class="font-mono text-mono-lg text-light-primary tabular-nums">1.241</span>
+      </article>
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Perlu Periksa</span>
+        <span class="font-mono text-mono-lg text-light-secondary tabular-nums">7 Transaksi</span>
+      </article>
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Race Pack</span>
+        <span class="font-mono text-mono-lg text-light-on-surface tabular-nums">412 / 1.241</span>
+      </article>
+    </section>
+
+    <!-- TAB 1: Data Peserta (Mobile Card List) -->
+    <section id="atab-panel-peserta" class="flex flex-col gap-gutter-md">
+      <h1 class="font-headline text-title-lg text-light-on-surface">Daftar Peserta Terdaftar</h1>
+      <div class="relative w-full">
+        <span class="material-symbols-outlined absolute left-3 top-2.5 text-light-outline" style="font-size: 20px;" aria-hidden="true">search</span>
+        <input type="search" placeholder="Cari nama, BIB, atau NIM..." class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-3.5 py-2 font-body text-body-md text-light-on-surface">
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm">
+        <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-mono-md text-light-primary tabular-nums">5K-0142</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Terverifikasi</span>
+          </div>
+          <h2 class="font-title text-title-md text-light-on-surface">Luthfiya Zuhura</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant">Civitas • 5K Fun Run • Jersey M • Belum Diambil</p>
+        </article>
+
+        <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-mono-md text-light-primary tabular-nums">10K-0089</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Terverifikasi</span>
+          </div>
+          <h2 class="font-title text-title-md text-light-on-surface">Muhammad Rasyid Arrafi</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant">Umum • 10K Competitive • Jersey L • Sudah Diambil</p>
+        </article>
+
+        <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-mono-md text-light-on-surface-variant">—</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Perlu Pemeriksaan</span>
+          </div>
+          <h2 class="font-title text-title-md text-light-on-surface">Khatrunnada Salsabila</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant">Alumni • 5K Fun Run • Jersey S</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: Pembayaran Bermasalah -->
+    <section id="atab-panel-pembayaran" class="hidden flex flex-col gap-gutter-md">
+      <h2 class="font-headline text-title-lg text-light-on-surface">Pembayaran Perlu Pemeriksaan</h2>
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-title text-title-md text-light-on-surface">Khatrunnada Salsabila</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Nominal beda</span>
+        </div>
+        <p class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">TRX-SR26-08891 • Tagihan Rp 125.000 • Terbaca Rp 125.100</p>
+        <div class="flex gap-gutter-sm pt-1">
+          <button type="button" class="flex-1 px-3 py-2 rounded bg-light-error-container text-light-on-error-container font-label text-label-sm">Tolak</button>
+          <button type="button" class="flex-1 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm">Setujui Tiket</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 3: Check-in Race Pack QR -->
+    <section id="atab-panel-racepack" class="hidden flex flex-col gap-gutter-md">
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col items-center gap-gutter-sm text-center">
+        <div class="w-32 h-32 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center">
+          <span class="material-symbols-outlined text-light-primary" style="font-size: 72px;" aria-hidden="true">qr_code_scanner</span>
+        </div>
+        <h2 class="font-title text-title-md text-light-on-surface">Pemindai QR E-Ticket</h2>
+        <input type="text" value="SR26-QR-5K0142" class="w-full text-center rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-mono text-mono-md text-light-on-surface">
+      </article>
+
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm text-light-primary">HASIL VALID</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Belum Diambil</span>
+        </div>
+        <h3 class="font-headline text-title-lg text-light-on-surface">Luthfiya Zuhura</h3>
+        <p class="font-mono text-mono-md text-light-on-surface-variant">BIB: 5K-0142 • 5K Fun Run • Jersey M</p>
+        <button type="button" class="w-full px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">
+          Konfirmasi Penyerahan Race Pack
+        </button>
+      </article>
+    </section>
+
+    <!-- TAB 4: Perubahan Data -->
+    <section id="atab-panel-perubahan" class="hidden flex flex-col gap-gutter-md">
+      <h2 class="font-headline text-title-lg text-light-on-surface">Pengajuan Perubahan Data</h2>
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm">
+        <span class="font-title text-title-md text-light-on-surface">Luthfiya Zuhura (BIB 5K-0142)</span>
+        <p class="font-body text-body-md text-light-on-surface-variant">Perubahan Ukuran Jersey: M → L (Stok tersedia)</p>
+        <div class="flex gap-gutter-sm pt-1">
+          <button type="button" class="flex-1 px-3 py-2 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-sm">Tolak</button>
+          <button type="button" class="flex-1 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm">Setujui</button>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    function switchAdminTab(tab) {
+      var tabs = ['peserta', 'pembayaran', 'racepack', 'perubahan'];
+      for (var i = 0; i < tabs.length; i++) {
+        var t = tabs[i];
+        var panel = document.getElementById('atab-panel-' + t);
+        var btn = document.getElementById('atab-btn-' + t);
+        if (t === tab) {
+          panel.classList.remove('hidden');
+          btn.classList.add('bg-light-primary', 'text-light-on-primary');
+          btn.classList.remove('text-light-inverse-on-surface');
+        } else {
+          panel.classList.add('hidden');
+          btn.classList.remove('bg-light-primary', 'text-light-on-primary');
+          btn.classList.add('text-light-inverse-on-surface');
+        }
+      }
+    }
+  </script>
+
+
+
+</body></html>

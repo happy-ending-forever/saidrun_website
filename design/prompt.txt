@@ -1,0 +1,1 @@
+Make sure the CTA and all buttons are working You can hotlink images from the html

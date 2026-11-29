@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+@theme {
+  --color-success: #0D6E4E;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #BDFFDD;
+  --color-on-success-container: #003826;
+  --color-warning: #9A4A00;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FFDBCE;
+  --color-on-warning-container: #5A1C00;
+
+  --color-light-primary: #00543A;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #0D6E4E;
+  --color-light-on-primary-container: #98EDC5;
+  --color-light-secondary: #A73A00;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FD651E;
+  --color-light-on-secondary-container: #571A00;
+  --color-light-tertiary: #793230;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #974946;
+  --color-light-on-tertiary-container: #FFD1CE;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+
+  --color-light-background: #F9F9FF;
+  --color-light-on-background: #111C2D;
+  --color-light-surface: #F9F9FF;
+  --color-light-surface-dim: #CFDAF2;
+  --color-light-surface-bright: #F9F9FF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F0F3FF;
+  --color-light-surface-container: #E7EEFF;
+  --color-light-surface-container-high: #DEE8FF;
+  --color-light-surface-container-highest: #D8E3FB;
+  --color-light-on-surface: #111C2D;
+  --color-light-surface-variant: #DAE5DD;
+  --color-light-on-surface-variant: #3F4943;
+  --color-light-outline: #6F7A73;
+  --color-light-outline-variant: #BEC9C1;
+  --color-light-inverse-surface: #263143;
+  --color-light-inverse-on-surface: #ECF1FF;
+  --color-light-inverse-primary: #83D7B0;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+
+  --font-display: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-headline: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-title: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-alata), ui-sans-serif, system-ui, sans-serif;
+  --font-label: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), var(--font-instrument-sans), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-light-surface);
+    color: var(--color-light-on-surface);
+    font-family: var(--font-body);
+  }
+}
+
+.text-display-lg {
+  font-size: 48px;
+  line-height: 54px;
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+.text-display-lg-mobile {
+  font-size: 32px;
+  line-height: 38px;
+  letter-spacing: -0.25px;
+  font-weight: 700;
+}
+.text-headline-lg {
+  font-size: 34px;
+  line-height: 42px;
+  letter-spacing: -0.25px;
+  font-weight: 700;
+}
+.text-headline-lg-mobile {
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.15px;
+  font-weight: 700;
+}
+.text-headline-md {
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.1px;
+  font-weight: 700;
+}
+.text-title-lg {
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
+.text-title-md {
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
+.text-body-lg {
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+.text-body-md {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+.text-label-lg {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.1px;
+  font-weight: 600;
+}
+.text-label-sm {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.25px;
+  font-weight: 600;
+}
+.text-mono-md {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0px;
+  font-weight: 500;
+}
+.text-mono-lg {
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
