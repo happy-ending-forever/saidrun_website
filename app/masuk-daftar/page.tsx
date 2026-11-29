@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -20,7 +20,10 @@ import { useSaidRun } from '@/lib/saidrun-store';
 function MasukDaftarContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
+  const isResetSuccess = searchParams.get('reset') === 'success';
+  const prefillEmail = searchParams.get('email') || '';
+  const initialMode =
+    !isResetSuccess && searchParams.get('mode') === 'register' ? 'register' : 'login';
 
   const {
     loginAccount,
@@ -36,7 +39,7 @@ function MasukDaftarContent() {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
 
   // Login form state
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(prefillEmail);
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPw, setShowLoginPw] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -54,7 +57,26 @@ function MasukDaftarContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [confirmationNotice, setConfirmationNotice] = useState<string | null>(null);
+  const [confirmationNotice, setConfirmationNotice] = useState<string | null>(
+    isResetSuccess
+      ? 'Kata sandi baru Anda berhasil disimpan! Silakan masuk kembali menggunakan kata sandi baru tersebut.'
+      : null
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash || '';
+    const queryError = searchParams.get('error');
+    if (hash.includes('error=') || queryError) {
+      const timer = setTimeout(() => {
+        setFormError(
+          'Tautan atur ulang kata sandi sudah kedaluwarsa atau tidak valid. Silakan kirim ulang tautan baru.'
+        );
+        setForgotOpen(true);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [searchParams]);
 
   const handleSwitchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import {
   RaceCategory,
@@ -91,6 +92,7 @@ interface SaidRunContextValue {
   isAuthenticated: boolean;
   authLoading: boolean;
   authUserId: string | null;
+  isPasswordRecovery: boolean;
   stats: {
     totalRegistered: number;
     quotaTotal: number;
@@ -107,6 +109,8 @@ interface SaidRunContextValue {
     account: UserAccount & { password: string }
   ) => Promise<AuthActionResult>;
   resetPassword: (email: string) => Promise<AuthActionResult>;
+  updateAccountPassword: (newPassword: string) => Promise<AuthActionResult>;
+  clearPasswordRecovery: () => void;
   logoutAccount: () => Promise<void>;
   submitRegistration: (payload: {
     category: RaceCategory;
@@ -314,6 +318,12 @@ function translateSupabaseAuthError(message: string): string {
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
     return 'Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.';
   }
+  if (lower.includes('new password should be different')) {
+    return 'Kata sandi baru harus berbeda dari kata sandi sebelumnya.';
+  }
+  if (lower.includes('auth session missing') || lower.includes('session missing')) {
+    return 'Sesi pemulihan tidak ditemukan atau tautan sudah kedaluwarsa. Silakan minta tautan reset sandi baru.';
+  }
   if (lower.includes('signup is disabled')) {
     return 'Pendaftaran akun baru saat ini dinonaktifkan di konfigurasi Supabase.';
   }
@@ -370,6 +380,8 @@ async function resolveUserFromSupabase(
 const SaidRunContext = createContext<SaidRunContextValue | null>(null);
 
 export function SaidRunProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [participants, setParticipants] = useState<ParticipantRecord[]>(INITIAL_PARTICIPANTS);
   const [changeRequests, setChangeRequests] = useState<DataChangeRequest[]>(INITIAL_CHANGE_REQUESTS);
   const [activeId, setActiveId] = useState<string>('p-1');
@@ -382,6 +394,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
@@ -453,6 +466,11 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
     }
 
     let mounted = true;
+    const urlLooksLikeRecovery =
+      typeof window !== 'undefined' &&
+      (window.location.hash.includes('type=recovery') ||
+        window.location.search.includes('mode=recovery') ||
+        window.location.pathname === '/reset-password');
 
     supabase.auth
       .getSession()
@@ -463,6 +481,9 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           const resolved = await resolveUserFromSupabase(supabase, user);
           if (!mounted) return;
           syncUserToParticipant(user, resolved);
+          if (urlLooksLikeRecovery) {
+            setIsPasswordRecovery(true);
+          }
         } else {
           syncUserToParticipant(null);
         }
@@ -473,8 +494,11 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+      async (event, session) => {
         if (!mounted) return;
+        if (event === 'PASSWORD_RECOVERY') {
+          setIsPasswordRecovery(true);
+        }
         const user = session?.user ?? null;
         if (user) {
           const resolved = await resolveUserFromSupabase(supabase, user);
@@ -482,6 +506,9 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           syncUserToParticipant(user, resolved);
         } else {
           syncUserToParticipant(null);
+          if (event === 'SIGNED_OUT') {
+            setIsPasswordRecovery(false);
+          }
         }
         setAuthLoading(false);
       }
@@ -492,6 +519,12 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       authListener.subscription.unsubscribe();
     };
   }, [syncUserToParticipant]);
+
+  useEffect(() => {
+    if (isPasswordRecovery && pathname !== '/reset-password') {
+      router.replace('/reset-password');
+    }
+  }, [isPasswordRecovery, pathname, router]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -650,7 +683,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo:
           typeof window !== 'undefined'
-            ? `${window.location.origin}/masuk-daftar`
+            ? `${window.location.origin}/reset-password`
             : undefined,
       });
       if (error) {
@@ -664,6 +697,45 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const updateAccountPassword = useCallback(
+    async (newPassword: string): Promise<AuthActionResult> => {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        const msg = 'Konfigurasi Supabase belum tersedia.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
+      }
+      if (newPassword.length < 8) {
+        const msg = 'Kata sandi baru minimal 8 karakter.';
+        showToast(msg, 'warning');
+        return { ok: false, error: msg };
+      }
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) {
+        const translated = translateSupabaseAuthError(error.message);
+        showToast(translated, 'error');
+        return { ok: false, error: translated };
+      }
+      await supabase.auth.signOut();
+      setIsAuthenticated(false);
+      setAuthUserId(null);
+      setUserRole('peserta');
+      setIsPasswordRecovery(false);
+      showToast(
+        'Kata sandi baru berhasil disimpan! Silakan login ulang dengan kata sandi baru.',
+        'success'
+      );
+      return { ok: true };
+    },
+    [showToast]
+  );
+
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+  }, []);
+
   const logoutAccount = useCallback(async () => {
     const supabase = getSupabaseClient();
     if (supabase) {
@@ -672,6 +744,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
     setIsAuthenticated(false);
     setAuthUserId(null);
     setUserRole('peserta');
+    setIsPasswordRecovery(false);
     showToast('Anda telah keluar dari akun.', 'warning');
   }, [showToast]);
 
@@ -924,10 +997,13 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated,
         authLoading,
         authUserId,
+        isPasswordRecovery,
         stats,
         loginAccount,
         registerAccount,
         resetPassword,
+        updateAccountPassword,
+        clearPasswordRecovery,
         logoutAccount,
         submitRegistration,
         resolvePaymentReview,
