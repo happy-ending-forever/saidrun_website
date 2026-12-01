@@ -112,6 +112,7 @@ interface SaidRunContextValue {
   updateAccountPassword: (newPassword: string) => Promise<AuthActionResult>;
   clearPasswordRecovery: () => void;
   logoutAccount: () => Promise<void>;
+  refreshServerData: () => Promise<void>;
   submitRegistration: (payload: {
     category: RaceCategory;
     tier: ParticipantTier;
@@ -128,12 +129,14 @@ interface SaidRunContextValue {
     medicalHistory: string;
     promoCode: string;
     hasInsurance: boolean;
-  }) => ParticipantRecord;
-  resolvePaymentReview: (participantId: string, approve: boolean) => void;
-  claimRacePackByToken: (tokenOrBib: string) => { ok: boolean; message: string; participant?: ParticipantRecord };
+  }) => Promise<{ ok: boolean; participant?: ParticipantRecord; error?: string }>;
+  resolvePaymentReview: (participantId: string, approve: boolean) => Promise<void>;
+  claimRacePackByToken: (
+    tokenOrBib: string
+  ) => Promise<{ ok: boolean; message: string; participant?: ParticipantRecord }>;
   verifyAndClaimOwnRacePack: (scannedQr: string) => Promise<{ ok: boolean; message: string }>;
-  submitChangeRequest: (field: 'jerseySize' | 'category', newValue: string) => void;
-  resolveChangeRequest: (requestId: string, approve: boolean) => void;
+  submitChangeRequest: (field: 'jerseySize' | 'category', newValue: string) => Promise<void>;
+  resolveChangeRequest: (requestId: string, approve: boolean) => Promise<void>;
   showToast: (text: string, tone?: 'success' | 'warning' | 'error') => void;
 }
 
@@ -295,6 +298,8 @@ const INITIAL_CHANGE_REQUESTS: DataChangeRequest[] = [
 ];
 
 const STORAGE_KEY = 'saidrun_2026_state_v1';
+const DEMO_PARTICIPANT_IDS = new Set(INITIAL_PARTICIPANTS.map((p) => p.id));
+const DEMO_CHANGE_REQUEST_IDS = new Set(INITIAL_CHANGE_REQUESTS.map((r) => r.id));
 
 function translateSupabaseAuthError(message: string): string {
   const lower = message.toLowerCase();
@@ -387,9 +392,9 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   const [changeRequests, setChangeRequests] = useState<DataChangeRequest[]>(INITIAL_CHANGE_REQUESTS);
   const [activeId, setActiveId] = useState<string>('p-1');
   const [userAccount, setUserAccount] = useState<UserAccount>({
-    fullName: 'Luthfiya Zuhura',
-    email: 'luthfiya.zuhura@uinsaid.ac.id',
-    phone: '081298765432',
+    fullName: '',
+    email: '',
+    phone: '',
   });
   const [userRole, setUserRole] = useState<UserRole>('peserta');
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -546,6 +551,133 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 3600);
   }, []);
+
+  const mergeServerDataIntoState = useCallback(
+    (
+      serverParticipants: ParticipantRecord[],
+      serverChangeRequests: DataChangeRequest[]
+    ) => {
+      const serverIds = new Set(serverParticipants.map((p) => p.id));
+      const serverEmails = new Set(
+        serverParticipants.map((p) => p.email.trim().toLowerCase()).filter(Boolean)
+      );
+      setParticipants((prev) => {
+        const preserved = prev.filter(
+          (p) =>
+            !serverIds.has(p.id) &&
+            !serverEmails.has(p.email.trim().toLowerCase()) &&
+            DEMO_PARTICIPANT_IDS.has(p.id)
+        );
+        return [...serverParticipants, ...preserved];
+      });
+
+      const serverReqIds = new Set(serverChangeRequests.map((r) => r.id));
+      setChangeRequests((prev) => {
+        const preserved = prev.filter(
+          (r) => !serverReqIds.has(r.id) && DEMO_CHANGE_REQUEST_IDS.has(r.id)
+        );
+        return [...serverChangeRequests, ...preserved];
+      });
+    },
+    []
+  );
+
+  const refreshServerData = useCallback(async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !isAuthenticated || !authUserId) return;
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) return;
+
+      const res = await fetch('/api/registrations', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return;
+
+      const payload = (await res.json()) as {
+        participants?: ParticipantRecord[];
+        changeRequests?: DataChangeRequest[];
+      };
+
+      let serverParticipants = Array.isArray(payload.participants)
+        ? payload.participants
+        : [];
+      const serverChangeRequests = Array.isArray(payload.changeRequests)
+        ? payload.changeRequests
+        : [];
+
+      // Auto-migrate a pre-existing localStorage registration for this participant if not yet on server
+      const cleanEmail = userAccount.email.trim().toLowerCase();
+      if (userRole === 'peserta' && serverParticipants.length === 0 && cleanEmail) {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved) as { participants?: ParticipantRecord[] };
+            const localMatch = Array.isArray(parsed.participants)
+              ? parsed.participants.find(
+                  (p) =>
+                    !DEMO_PARTICIPANT_IDS.has(p.id) &&
+                    p.email?.trim().toLowerCase() === cleanEmail
+                )
+              : null;
+
+            if (localMatch) {
+              const syncRes = await fetch('/api/registrations', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({
+                  category: localMatch.category,
+                  tier: localMatch.tier,
+                  fullName: localMatch.fullName,
+                  bibName: localMatch.bibName,
+                  identityNumber: localMatch.identityNumber,
+                  jerseySize: localMatch.jerseySize,
+                  phone: localMatch.phone,
+                  community: localMatch.community,
+                  emergencyName: localMatch.emergencyName,
+                  emergencyRelation: localMatch.emergencyRelation,
+                  emergencyPhone: localMatch.emergencyPhone,
+                  bloodType: localMatch.bloodType,
+                  medicalHistory: localMatch.medicalHistory,
+                  promoCode: localMatch.promoCode,
+                  hasInsurance: localMatch.hasInsurance,
+                  trxId: localMatch.trxId,
+                  syncFromLocal: true,
+                }),
+              });
+              if (syncRes.ok) {
+                const syncData = (await syncRes.json()) as {
+                  participant?: ParticipantRecord;
+                };
+                if (syncData.participant) {
+                  serverParticipants = [syncData.participant];
+                }
+              }
+            }
+          }
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      mergeServerDataIntoState(serverParticipants, serverChangeRequests);
+    } catch {
+      // Non-blocking network fallback
+    }
+  }, [authUserId, isAuthenticated, mergeServerDataIntoState, userAccount.email, userRole]);
+
+  useEffect(() => {
+    if (!hydrated || authLoading || !isAuthenticated || !authUserId) return;
+    const timer = setTimeout(() => {
+      void refreshServerData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [hydrated, authLoading, isAuthenticated, authUserId, refreshServerData]);
 
   const normalizedAccountEmail = userAccount.email.trim().toLowerCase();
   const registeredParticipant =
@@ -750,7 +882,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   }, [showToast]);
 
   const submitRegistration = useCallback(
-    (payload: {
+    async (payload: {
       category: RaceCategory;
       tier: ParticipantTier;
       fullName: string;
@@ -766,58 +898,145 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       medicalHistory: string;
       promoCode: string;
       hasInsurance: boolean;
-    }) => {
-      const basePrice = RACE_PRICING[payload.category][payload.tier];
-      const insuranceCost = payload.hasInsurance ? INSURANCE_PRICE : 0;
-      const upperPromo = payload.promoCode.trim().toUpperCase();
-      const promoDiscount = PROMO_CODES[upperPromo]?.discount ?? 0;
-      const totalAmount = Math.max(0, basePrice + insuranceCost - promoDiscount);
-      const trxNum = 8920 + participants.length;
-      const newParticipant: ParticipantRecord = {
-        id: `p-${Date.now()}`,
-        bib: null,
-        token: null,
-        trxId: `TRX-SR26-0${trxNum}`,
-        fullName: payload.fullName.trim(),
-        bibName: payload.bibName.trim() || payload.fullName.trim().toUpperCase(),
-        email: userAccount.email,
-        identityNumber: payload.identityNumber.trim(),
-        phone: payload.phone.trim(),
-        community: payload.community.trim(),
-        category: payload.category,
-        tier: payload.tier,
-        jerseySize: payload.jerseySize,
-        emergencyName: payload.emergencyName.trim(),
-        emergencyRelation: payload.emergencyRelation.trim(),
-        emergencyPhone: payload.emergencyPhone.trim(),
-        bloodType: payload.bloodType,
-        medicalHistory: payload.medicalHistory.trim() || 'Tidak ada.',
-        hasInsurance: payload.hasInsurance,
-        promoCode: promoDiscount > 0 ? upperPromo : '',
-        totalAmount,
-        paidAmount: 0,
-        status: 'Menunggu Pembayaran',
-        racePackClaimed: false,
-      };
-      setParticipants((prev) => [newParticipant, ...prev]);
-      setActiveId(newParticipant.id);
-      setUserAccount({
-        fullName: newParticipant.fullName,
-        email: newParticipant.email,
-        phone: newParticipant.phone,
-      });
-      setIsAuthenticated(true);
-      return newParticipant;
+    }): Promise<{ ok: boolean; participant?: ParticipantRecord; error?: string }> => {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        const msg = 'Konfigurasi Supabase belum tersedia.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
+      }
+
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (!accessToken) {
+          const msg = 'Sesi login Anda berakhir. Silakan masuk kembali.';
+          showToast(msg, 'error');
+          return { ok: false, error: msg };
+        }
+
+        const res = await fetch('/api/registrations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const rawText = await res.text();
+        let data: { ok?: boolean; participant?: ParticipantRecord; error?: string } = {};
+        try {
+          data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+        } catch {
+          data = { error: `Respons server tidak valid (HTTP ${res.status}).` };
+        }
+
+        if (!res.ok || !data.participant) {
+          const msg = data.error || 'Gagal menyimpan pendaftaran lomba ke server.';
+          showToast(msg, 'error');
+          if (data.participant) {
+            const serverRec = data.participant;
+            setParticipants((prev) => [
+              serverRec,
+              ...prev.filter(
+                (p) =>
+                  p.id !== serverRec.id &&
+                  p.email.trim().toLowerCase() !== serverRec.email.trim().toLowerCase()
+              ),
+            ]);
+            setActiveId(serverRec.id);
+          }
+          return { ok: false, error: msg, participant: data.participant };
+        }
+
+        const newParticipant = data.participant;
+        setParticipants((prev) => [
+          newParticipant,
+          ...prev.filter(
+            (p) =>
+              p.id !== newParticipant.id &&
+              p.email.trim().toLowerCase() !== newParticipant.email.trim().toLowerCase()
+          ),
+        ]);
+        setActiveId(newParticipant.id);
+        setUserAccount({
+          fullName: newParticipant.fullName,
+          email: newParticipant.email,
+          phone: newParticipant.phone,
+        });
+        setIsAuthenticated(true);
+        return { ok: true, participant: newParticipant };
+      } catch {
+        const msg = 'Terjadi gangguan jaringan saat mengirim pendaftaran ke server.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
+      }
     },
-    [participants.length, userAccount.email]
+    [showToast]
   );
 
   const resolvePaymentReview = useCallback(
-    (participantId: string, approve: boolean) => {
+    async (participantId: string, approve: boolean) => {
       if (userRole !== 'admin') {
         showToast('Hanya Admin yang dapat memverifikasi pembayaran peserta.', 'error');
         return;
       }
+
+      if (!DEMO_PARTICIPANT_IDS.has(participantId)) {
+        const supabase = getSupabaseClient();
+        if (!supabase) {
+          showToast('Konfigurasi Supabase belum tersedia.', 'error');
+          return;
+        }
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const accessToken = sessionData.session?.access_token;
+          if (!accessToken) {
+            showToast('Sesi login Admin berakhir. Silakan masuk ulang.', 'error');
+            return;
+          }
+
+          const res = await fetch('/api/registrations', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({
+              action: 'review_payment',
+              participantId,
+              approve,
+            }),
+          });
+          const rawText = await res.text();
+          let data: { ok?: boolean; participant?: ParticipantRecord; error?: string } = {};
+          try {
+            data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+          } catch {
+            data = { error: `Respons server tidak valid (HTTP ${res.status}).` };
+          }
+
+          if (!res.ok || !data.participant) {
+            showToast(data.error || 'Gagal memperbarui status pembayaran di server.', 'error');
+            return;
+          }
+
+          const updated = data.participant;
+          setParticipants((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          showToast(
+            approve
+              ? `Pembayaran ${updated.fullName} disetujui (BIB ${updated.bib}) & E-Ticket QR diterbitkan.`
+              : `Pembayaran ${updated.fullName} ditolak dan kuota peserta telah dilepas.`,
+            approve ? 'success' : 'warning'
+          );
+          return;
+        } catch {
+          showToast('Gagal menghubungi server saat memverifikasi pembayaran.', 'error');
+          return;
+        }
+      }
+
       let syncedEntry: { email: string; bib: string } | null = null;
       setParticipants((prev) =>
         prev.map((p) => {
@@ -869,7 +1088,9 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   );
 
   const claimRacePackByToken = useCallback(
-    (tokenOrBib: string) => {
+    async (
+      tokenOrBib: string
+    ): Promise<{ ok: boolean; message: string; participant?: ParticipantRecord }> => {
       if (userRole !== 'admin') {
         showToast('Hanya Admin yang dapat memverifikasi pengambilan Race Pack.', 'error');
         return { ok: false, message: 'Akses verifikasi khusus Admin.' };
@@ -880,6 +1101,57 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           (p.token && p.token.toUpperCase() === normalized) ||
           (p.bib && p.bib.toUpperCase() === normalized)
       );
+
+      if (!target || !DEMO_PARTICIPANT_IDS.has(target.id)) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const accessToken = sessionData.session?.access_token;
+            if (accessToken) {
+              const res = await fetch('/api/registrations', {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({
+                  action: 'claim_racepack',
+                  tokenOrBib: normalized,
+                }),
+              });
+              const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                participant?: ParticipantRecord;
+                error?: string;
+              };
+              if (res.ok && data.participant) {
+                const updated = data.participant;
+                setParticipants((prev) =>
+                  prev.map((p) => (p.id === updated.id ? updated : p))
+                );
+                showToast(
+                  `Penyerahan Race Pack untuk ${updated.fullName} (${updated.bib}) berhasil dicatat!`,
+                  'success'
+                );
+                return {
+                  ok: true,
+                  message: 'Race Pack berhasil diserahkan.',
+                  participant: updated,
+                };
+              }
+              if (res.status !== 404) {
+                const msg = data.error || 'Gagal mencatat penyerahan Race Pack.';
+                showToast(msg, 'warning');
+                return { ok: false, message: msg, participant: target };
+              }
+            }
+          } catch {
+            // Fall through to local check
+          }
+        }
+      }
+
       if (!target) {
         showToast('Token QR atau Nomor BIB tidak ditemukan.', 'error');
         return { ok: false, message: 'Token QR atau Nomor BIB tidak ditemukan.' };
@@ -998,9 +1270,46 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitChangeRequest = useCallback(
-    (field: 'jerseySize' | 'category', newValue: string) => {
+    async (field: 'jerseySize' | 'category', newValue: string) => {
       const current = activeParticipant;
       if (!current) return;
+
+      if (!DEMO_PARTICIPANT_IDS.has(current.id)) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const accessToken = sessionData.session?.access_token;
+            if (accessToken) {
+              const res = await fetch('/api/change-requests', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({ field, newValue }),
+              });
+              const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                changeRequest?: DataChangeRequest;
+                error?: string;
+              };
+              if (!res.ok || !data.changeRequest) {
+                showToast(data.error || 'Gagal mengirim pengajuan perubahan data.', 'error');
+                return;
+              }
+              const created = data.changeRequest;
+              setChangeRequests((prev) => [created, ...prev]);
+              showToast('Pengajuan perubahan data dikirim ke antrean Admin.', 'success');
+              return;
+            }
+          } catch {
+            showToast('Gagal menghubungi server saat mengirim pengajuan.', 'error');
+            return;
+          }
+        }
+      }
+
       const oldValue =
         field === 'jerseySize'
           ? current.jerseySize
@@ -1026,13 +1335,64 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resolveChangeRequest = useCallback(
-    (requestId: string, approve: boolean) => {
+    async (requestId: string, approve: boolean) => {
       if (userRole !== 'admin') {
         showToast('Hanya Admin yang dapat memproses pengajuan perubahan data.', 'error');
         return;
       }
       const targetReq = changeRequests.find((r) => r.id === requestId);
       if (!targetReq) return;
+
+      if (!DEMO_CHANGE_REQUEST_IDS.has(requestId)) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const accessToken = sessionData.session?.access_token;
+            if (accessToken) {
+              const res = await fetch('/api/change-requests', {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({ requestId, approve }),
+              });
+              const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                changeRequest?: DataChangeRequest;
+                participant?: ParticipantRecord | null;
+                error?: string;
+              };
+              if (!res.ok || !data.changeRequest) {
+                showToast(data.error || 'Gagal memproses pengajuan perubahan.', 'error');
+                return;
+              }
+              const updatedReq = data.changeRequest;
+              setChangeRequests((prev) =>
+                prev.map((r) => (r.id === requestId ? updatedReq : r))
+              );
+              if (data.participant) {
+                const updatedP = data.participant;
+                setParticipants((prev) =>
+                  prev.map((p) => (p.id === updatedP.id ? updatedP : p))
+                );
+              }
+              showToast(
+                approve
+                  ? `Perubahan data ${targetReq.participantName} disetujui.`
+                  : `Pengajuan perubahan ${targetReq.participantName} ditolak.`,
+                approve ? 'success' : 'warning'
+              );
+              return;
+            }
+          } catch {
+            showToast('Gagal menghubungi server saat memproses perubahan.', 'error');
+            return;
+          }
+        }
+      }
+
       setChangeRequests((prev) =>
         prev.map((r) =>
           r.id === requestId ? { ...r, status: approve ? 'Disetujui' : 'Ditolak' } : r
@@ -1115,6 +1475,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         updateAccountPassword,
         clearPasswordRecovery,
         logoutAccount,
+        refreshServerData,
         submitRegistration,
         resolvePaymentReview,
         claimRacePackByToken,

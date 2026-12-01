@@ -71,6 +71,7 @@ export default function DashboardAdminPage() {
     userRole,
     userAccount,
     logoutAccount,
+    refreshServerData,
     resolvePaymentReview,
     claimRacePackByToken,
     resolveChangeRequest,
@@ -80,6 +81,8 @@ export default function DashboardAdminPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>('peserta');
   const [searchQuery, setSearchQuery] = useState('');
   const [qrInput, setQrInput] = useState('SR26-QR-5K0142');
+  const [refreshingQueue, setRefreshingQueue] = useState(false);
+  const [processingActionId, setProcessingActionId] = useState<string | null>(null);
 
   // Email reminder state
   const [recipients, setRecipients] = useState<ReminderRecipient[]>([]);
@@ -236,6 +239,21 @@ export default function DashboardAdminPage() {
 
     return () => clearTimeout(timer);
   }, [isAuthenticated, userRole, participants]);
+
+  useEffect(() => {
+    if (!isAuthenticated || userRole !== 'admin') return;
+    if (
+      activeTab === 'pembayaran' ||
+      activeTab === 'peserta' ||
+      activeTab === 'perubahan' ||
+      activeTab === 'racepack'
+    ) {
+      const timer = setTimeout(() => {
+        void refreshServerData();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [activeTab, isAuthenticated, userRole, refreshServerData]);
 
   const loadDocumentationPhotos = useCallback(
     async (silent = false) => {
@@ -1205,52 +1223,93 @@ export default function DashboardAdminPage() {
           {/* TAB 2: Pembayaran Bermasalah */}
           {activeTab === 'pembayaran' && (
             <section className="flex flex-col gap-gutter-md">
-              <h2 className="font-headline text-title-lg lg:text-headline-md text-light-on-surface">
-                Antrean Pembayaran Perlu Pemeriksaan
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <h2 className="font-headline text-title-lg lg:text-headline-md text-light-on-surface">
+                  Antrean Pembayaran Perlu Pemeriksaan
+                </h2>
+                <button
+                  type="button"
+                  disabled={refreshingQueue}
+                  onClick={async () => {
+                    setRefreshingQueue(true);
+                    try {
+                      await refreshServerData();
+                      showToast('Antrean pembayaran diperbarui dari server.', 'success');
+                    } finally {
+                      setRefreshingQueue(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 ${refreshingQueue ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>Muat Ulang Antrean</span>
+                </button>
+              </div>
               {pendingPayments.length === 0 ? (
                 <div className="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-lg sm:p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
                   Seluruh antrean pembayaran telah diperiksa. Tidak ada transaksi bermasalah saat
                   ini.
                 </div>
               ) : (
-                pendingPayments.map((p) => (
-                  <article
-                    key={p.id}
-                    className="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md lg:p-gutter-lg flex flex-col md:flex-row md:items-center justify-between gap-gutter-md min-w-0"
-                  >
-                    <div className="flex flex-col gap-gutter-xs min-w-0">
-                      <div className="flex flex-wrap items-center gap-gutter-sm">
-                        <span className="font-title text-title-md text-light-on-surface">
-                          {p.fullName} ({TIER_LABELS[p.tier]} • {p.category.toUpperCase()})
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
-                          {p.paymentNote || 'Perlu Verifikasi Manual'}
-                        </span>
+                pendingPayments.map((p) => {
+                  const isBusy = processingActionId === p.id;
+                  return (
+                    <article
+                      key={p.id}
+                      className="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md lg:p-gutter-lg flex flex-col md:flex-row md:items-center justify-between gap-gutter-md min-w-0"
+                    >
+                      <div className="flex flex-col gap-gutter-xs min-w-0">
+                        <div className="flex flex-wrap items-center gap-gutter-sm">
+                          <span className="font-title text-title-md text-light-on-surface">
+                            {p.fullName} ({TIER_LABELS[p.tier]} • {p.category.toUpperCase()})
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
+                            {p.paymentNote || 'Perlu Verifikasi Manual'}
+                          </span>
+                        </div>
+                        <p className="font-mono text-mono-md text-light-on-surface-variant tabular-nums break-words">
+                          ID: {p.trxId} • Email: {p.email} • Tagihan {formatRupiah(p.totalAmount)} •
+                          Terbaca {formatRupiah(p.paidAmount)}
+                        </p>
                       </div>
-                      <p className="font-mono text-mono-md text-light-on-surface-variant tabular-nums break-words">
-                        ID: {p.trxId} • Tagihan {formatRupiah(p.totalAmount)} • Terbaca{' '}
-                        {formatRupiah(p.paidAmount)}
-                      </p>
-                    </div>
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => resolvePaymentReview(p.id, false)}
-                        className="flex-1 md:flex-none px-4 py-2 rounded bg-light-error-container text-light-on-error-container font-label text-label-sm lg:text-label-lg hover:opacity-90 text-center sm:whitespace-nowrap"
-                      >
-                        Tolak &amp; Lepas Kuota
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => resolvePaymentReview(p.id, true)}
-                        className="flex-1 md:flex-none px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm lg:text-label-lg hover:bg-light-primary-container text-center sm:whitespace-nowrap"
-                      >
-                        Setujui &amp; Terbitkan Tiket
-                      </button>
-                    </div>
-                  </article>
-                ))
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setProcessingActionId(p.id);
+                            try {
+                              await resolvePaymentReview(p.id, false);
+                            } finally {
+                              setProcessingActionId(null);
+                            }
+                          }}
+                          className="flex-1 md:flex-none px-4 py-2 rounded bg-light-error-container text-light-on-error-container font-label text-label-sm lg:text-label-lg hover:opacity-90 disabled:opacity-60 text-center sm:whitespace-nowrap"
+                        >
+                          Tolak &amp; Lepas Kuota
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setProcessingActionId(p.id);
+                            try {
+                              await resolvePaymentReview(p.id, true);
+                            } finally {
+                              setProcessingActionId(null);
+                            }
+                          }}
+                          className="flex-1 md:flex-none px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm lg:text-label-lg hover:bg-light-primary-container disabled:opacity-60 text-center sm:whitespace-nowrap"
+                        >
+                          {isBusy ? 'Memproses...' : 'Setujui & Terbitkan Tiket'}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })
               )}
             </section>
           )}
@@ -1410,7 +1469,7 @@ export default function DashboardAdminPage() {
                       <button
                         type="button"
                         disabled={scannedParticipant.racePackClaimed}
-                        onClick={() => claimRacePackByToken(qrInput)}
+                        onClick={() => void claimRacePackByToken(qrInput)}
                         className={`w-full sm:w-auto px-5 py-2.5 rounded font-label text-label-lg text-center sm:whitespace-nowrap transition-colors ${
                           scannedParticipant.racePackClaimed
                             ? 'bg-light-surface-container text-light-on-surface-variant cursor-not-allowed'
@@ -1466,14 +1525,14 @@ export default function DashboardAdminPage() {
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm shrink-0">
                       <button
                         type="button"
-                        onClick={() => resolveChangeRequest(req.id, false)}
+                        onClick={() => void resolveChangeRequest(req.id, false)}
                         className="flex-1 md:flex-none px-4 py-2 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-sm lg:text-label-lg hover:bg-light-surface-container text-center sm:whitespace-nowrap"
                       >
                         Tolak
                       </button>
                       <button
                         type="button"
-                        onClick={() => resolveChangeRequest(req.id, true)}
+                        onClick={() => void resolveChangeRequest(req.id, true)}
                         className="flex-1 md:flex-none px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm lg:text-label-lg hover:bg-light-primary-container text-center sm:whitespace-nowrap"
                       >
                         Setujui Perubahan

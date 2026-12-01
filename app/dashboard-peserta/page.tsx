@@ -73,7 +73,7 @@ export default function DashboardPesertaPage() {
 
   const handleSubmitChange = (e: React.FormEvent) => {
     e.preventDefault();
-    submitChangeRequest(changeField, newValue);
+    void submitChangeRequest(changeField, newValue);
   };
 
   const handleDownloadCertificate = () => {

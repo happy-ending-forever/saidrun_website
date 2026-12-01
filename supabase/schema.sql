@@ -142,8 +142,88 @@ create policy "bib_photos_admin_delete"
   to authenticated
   using (public.is_admin());
 
+-- 3. Tabel Pendaftaran & Pembayaran Peserta (Registrations)
+create table if not exists public.registrations (
+  id text primary key,
+  user_id uuid unique not null references auth.users(id) on delete cascade,
+  bib text,
+  token text,
+  trx_id text not null,
+  full_name text not null,
+  bib_name text not null,
+  email text not null,
+  identity_number text not null default '-',
+  phone text not null,
+  community text not null,
+  category text not null check (category in ('5k', '10k')),
+  tier text not null check (tier in ('civitas', 'alumni', 'umum')),
+  jersey_size text not null check (jersey_size in ('S', 'M', 'L', 'XL')),
+  emergency_name text not null,
+  emergency_relation text not null,
+  emergency_phone text not null,
+  blood_type text not null check (blood_type in ('A', 'B', 'AB', 'O')),
+  medical_history text not null default 'Tidak ada.',
+  has_insurance boolean not null default false,
+  promo_code text not null default '',
+  total_amount integer not null,
+  paid_amount integer not null default 0,
+  status text not null default 'Menunggu Pembayaran'
+    check (status in ('Terverifikasi', 'Perlu Pemeriksaan', 'Menunggu Pembayaran', 'Ditolak')),
+  payment_note text,
+  race_pack_claimed boolean not null default false,
+  race_pack_claimed_at text,
+  chip_time text,
+  rank text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.registrations enable row level security;
+
+drop policy if exists "registrations_select_own_or_admin" on public.registrations;
+create policy "registrations_select_own_or_admin"
+  on public.registrations for select
+  to authenticated
+  using (auth.uid() = user_id or public.is_admin());
+
+drop policy if exists "registrations_insert_own" on public.registrations;
+create policy "registrations_insert_own"
+  on public.registrations for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "registrations_admin_update" on public.registrations;
+create policy "registrations_admin_update"
+  on public.registrations for update
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- 4. Tabel Pengajuan Perubahan Data Peserta
+create table if not exists public.change_requests (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  participant_id text not null,
+  participant_name text not null,
+  bib text not null,
+  field text not null check (field in ('jerseySize', 'category')),
+  field_label text not null,
+  old_value text not null,
+  new_value text not null,
+  status text not null default 'Menunggu' check (status in ('Menunggu', 'Disetujui', 'Ditolak')),
+  created_at text not null
+);
+
+alter table public.change_requests enable row level security;
+
+drop policy if exists "change_requests_select_own_or_admin" on public.change_requests;
+create policy "change_requests_select_own_or_admin"
+  on public.change_requests for select
+  to authenticated
+  using (auth.uid() = user_id or public.is_admin());
+
 -- ============================================================================
--- 3. CARA MENDAFTARKAN / MENJADIKAN AKUN ADMIN LANGSUNG DI SUPABASE:
+-- 5. CARA MENDAFTARKAN / MENJADIKAN AKUN ADMIN LANGSUNG DI SUPABASE:
 --    Langkah A: Buat user admin di Supabase Dashboard -> Authentication -> Users -> Add user
 --               (centang "Auto Confirm User" agar langsung aktif).
 --    Langkah B: Jalankan query di bawah (ganti 'admin@saidrun.uinsaid.ac.id' dengan email admin Anda):

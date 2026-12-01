@@ -40,6 +40,7 @@ function RegistrationWizardContent() {
     userRole,
     isAuthenticated,
     authLoading,
+    registeredParticipant,
     stats,
     submitRegistration,
     showToast,
@@ -52,18 +53,22 @@ function RegistrationWizardContent() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [category, setCategory] = useState<RaceCategory>(initialKategori);
   const [tier, setTier] = useState<ParticipantTier>('civitas');
-  const [fullName, setFullName] = useState(userAccount.fullName || '');
-  const [bibName, setBibName] = useState(
-    userAccount.fullName ? userAccount.fullName.toUpperCase().slice(0, 14) : ''
-  );
+  const [fullNameInput, setFullNameInput] = useState<string | null>(null);
+  const [bibNameInput, setBibNameInput] = useState<string | null>(null);
   const [identityNumber, setIdentityNumber] = useState(
     isDefaultDemoUser ? '247411008' : ''
   );
   const [jerseySize, setJerseySize] = useState<JerseySize>('M');
-  const [phone, setPhone] = useState(userAccount.phone || '');
+  const [phoneInput, setPhoneInput] = useState<string | null>(null);
   const [community, setCommunity] = useState(
     isDefaultDemoUser ? 'Instagram' : ''
   );
+
+  const fullName = fullNameInput ?? userAccount.fullName ?? '';
+  const bibName =
+    bibNameInput ??
+    (userAccount.fullName ? userAccount.fullName.toUpperCase().slice(0, 14) : '');
+  const phone = phoneInput ?? userAccount.phone ?? '';
 
   // Step 2
   const [emergencyName, setEmergencyName] = useState(
@@ -85,6 +90,7 @@ function RegistrationWizardContent() {
   const [appliedPromo, setAppliedPromo] = useState('');
   const [hasInsurance, setHasInsurance] = useState(false);
   const [waiverAgreed, setWaiverAgreed] = useState(true);
+  const [submittingRegistration, setSubmittingRegistration] = useState(false);
 
   // Step 4 (QRIS Invoice)
   const [createdRegistration, setCreatedRegistration] = useState<ParticipantRecord | null>(null);
@@ -145,31 +151,49 @@ function RegistrationWizardContent() {
     setStep(3);
   };
 
-  const handleCreateQrisInvoice = () => {
+  const handleCreateQrisInvoice = async () => {
+    if (submittingRegistration) return;
     if (!waiverAgreed) {
       showToast('Anda wajib menyetujui pernyataan Waiver sebelum membuat tagihan.', 'warning');
       return;
     }
-    const record = submitRegistration({
-      category,
-      tier,
-      fullName,
-      bibName,
-      identityNumber: tier === 'umum' ? '-' : identityNumber,
-      jerseySize,
-      phone,
-      community,
-      emergencyName,
-      emergencyRelation,
-      emergencyPhone,
-      bloodType,
-      medicalHistory,
-      promoCode: appliedPromo,
-      hasInsurance,
-    });
-    setCreatedRegistration(record);
-    setStep(4);
-    showToast(`Tagihan QRIS ${record.trxId} diterbitkan. Menunggu verifikasi Admin.`, 'success');
+    setSubmittingRegistration(true);
+    try {
+      const result = await submitRegistration({
+        category,
+        tier,
+        fullName,
+        bibName,
+        identityNumber: tier === 'umum' ? '-' : identityNumber,
+        jerseySize,
+        phone,
+        community,
+        emergencyName,
+        emergencyRelation,
+        emergencyPhone,
+        bloodType,
+        medicalHistory,
+        promoCode: appliedPromo,
+        hasInsurance,
+      });
+
+      if (!result.ok || !result.participant) {
+        if (result.participant) {
+          setCreatedRegistration(result.participant);
+          setStep(4);
+        }
+        return;
+      }
+
+      setCreatedRegistration(result.participant);
+      setStep(4);
+      showToast(
+        `Tagihan QRIS ${result.participant.trxId} diterbitkan. Menunggu verifikasi Admin.`,
+        'success'
+      );
+    } finally {
+      setSubmittingRegistration(false);
+    }
   };
 
   const qrisH = String(Math.floor(qrisSeconds / 3600)).padStart(2, '0');
@@ -249,6 +273,49 @@ function RegistrationWizardContent() {
           >
             Kembali ke Dashboard Admin
           </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (registeredParticipant && registeredParticipant.status !== 'Ditolak' && step !== 4) {
+    return (
+      <main className="flex-1 flex items-center justify-center p-gutter-md">
+        <div className="w-full max-w-md bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-lg flex flex-col gap-gutter-md text-center">
+          <div className="w-12 h-12 rounded-full bg-success-container text-on-success-container flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 className="font-headline text-headline-md text-light-on-surface">
+            Pendaftaran Sudah Tercatat
+          </h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Akun <strong className="text-light-on-surface">{userAccount.email}</strong> sudah
+            terdaftar dengan ID Transaksi{' '}
+            <span className="font-mono text-light-on-surface">{registeredParticipant.trxId}</span>{' '}
+            (Status: <strong>{registeredParticipant.status}</strong>).
+          </p>
+          <div className="flex flex-col gap-2 pt-1">
+            {registeredParticipant.status !== 'Terverifikasi' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatedRegistration(registeredParticipant);
+                  setStep(4);
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
+              >
+                <QrCode className="w-4 h-4" aria-hidden="true" />
+                <span>Lihat Kode QRIS Pembayaran</span>
+              </button>
+            )}
+            <Link
+              href="/dashboard-peserta"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container"
+            >
+              <span>Buka Dashboard Peserta</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -367,7 +434,7 @@ function RegistrationWizardContent() {
                   <input
                     type="text"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => setFullNameInput(e.target.value)}
                     className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
                   />
                 </label>
@@ -379,7 +446,7 @@ function RegistrationWizardContent() {
                   <input
                     type="text"
                     value={bibName}
-                    onChange={(e) => setBibName(e.target.value)}
+                    onChange={(e) => setBibNameInput(e.target.value)}
                     className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
                   />
                 </label>
@@ -422,7 +489,7 @@ function RegistrationWizardContent() {
                   <input
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhoneInput(e.target.value)}
                     inputMode="numeric"
                     className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
                   />
@@ -675,11 +742,21 @@ function RegistrationWizardContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleCreateQrisInvoice}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container text-center sm:whitespace-nowrap"
+                  disabled={submittingRegistration}
+                  onClick={() => void handleCreateQrisInvoice()}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60 text-center sm:whitespace-nowrap"
                 >
-                  <span>Buat Tagihan QRIS</span>
-                  <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {submittingRegistration ? (
+                    <>
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+                      <span>Menyimpan Pendaftaran...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Buat Tagihan QRIS</span>
+                      <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </>
+                  )}
                 </button>
               </div>
             </section>

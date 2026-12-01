@@ -1,20 +1,10 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-function getServerSupabaseAdmin() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
-  if (!supabaseUrl || !serviceRoleKey) {
-    return null;
-  }
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
-}
+import {
+  authenticateSupabaseCaller,
+  readRegistrationByUserId,
+  writeRegistrationRecord,
+} from '@/lib/server-registrations';
 
 function getOfficialRacePackPayload(): string | null {
   const explicitSecret = process.env.RACEPACK_CHECKIN_SECRET?.trim();
@@ -34,75 +24,9 @@ function getOfficialRacePackPayload(): string | null {
   return null;
 }
 
-async function authenticateCaller(req: NextRequest) {
-  const supabaseAdmin = getServerSupabaseAdmin();
-  if (!supabaseAdmin) {
-    return {
-      ok: false as const,
-      status: 500,
-      error: 'Konfigurasi server Supabase belum lengkap.',
-    };
-  }
-
-  const authHeader = req.headers.get('authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) {
-    return {
-      ok: false as const,
-      status: 401,
-      error: 'Sesi login tidak ditemukan. Silakan masuk terlebih dahulu.',
-    };
-  }
-
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    return {
-      ok: false as const,
-      status: 401,
-      error: 'Token sesi tidak valid.',
-    };
-  }
-
-  const { data: userData, error: userError } = await supabaseAdmin.auth.getUser(token);
-  if (userError || !userData.user) {
-    return {
-      ok: false as const,
-      status: 401,
-      error: 'Sesi login telah berakhir. Silakan login ulang.',
-    };
-  }
-
-  const user = userData.user;
-  let role: 'admin' | 'peserta' =
-    (user.app_metadata as Record<string, unknown> | undefined)?.role === 'admin'
-      ? 'admin'
-      : 'peserta';
-
-  if (role !== 'admin') {
-    try {
-      const { data: profile } = await supabaseAdmin
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
-      if (profile?.role === 'admin') {
-        role = 'admin';
-      }
-    } catch {
-      // Non-blocking if profiles table is unavailable
-    }
-  }
-
-  return {
-    ok: true as const,
-    userId: user.id,
-    email: user.email || '',
-    role,
-  };
-}
-
 export async function GET(req: NextRequest) {
   try {
-    const caller = await authenticateCaller(req);
+    const caller = await authenticateSupabaseCaller(req);
     if (!caller.ok) {
       return NextResponse.json({ error: caller.error }, { status: caller.status });
     }
@@ -132,7 +56,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = await authenticateCaller(req);
+    const caller = await authenticateSupabaseCaller(req);
     if (!caller.ok) {
       return NextResponse.json({ error: caller.error }, { status: caller.status });
     }
@@ -173,17 +97,43 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const claimedAt = new Date().toLocaleString('id-ID', {
+    const claimedAt = `${new Date().toLocaleString('id-ID', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-    });
+    })} WIB`;
+
+    const existingReg = await readRegistrationByUserId(caller.supabaseAdmin, caller.userId);
+    if (existingReg) {
+      if (existingReg.status !== 'Terverifikasi') {
+        return NextResponse.json(
+          { error: 'Pembayaran Anda belum diverifikasi oleh Admin.' },
+          { status: 403 }
+        );
+      }
+      if (existingReg.racePackClaimed) {
+        return NextResponse.json(
+          { error: 'Race Pack Anda sudah tercatat diambil sebelumnya.' },
+          { status: 409 }
+        );
+      }
+      await writeRegistrationRecord(caller.supabaseAdmin, {
+        ...existingReg,
+        racePackClaimed: true,
+        racePackClaimedAt: claimedAt,
+        chipTime:
+          existingReg.chipTime || (existingReg.category === '5k' ? '00:29:45' : '00:54:12'),
+        rank:
+          existingReg.rank || (existingReg.category === '5k' ? '#42 / 843' : '#39 / 413'),
+        updatedAt: new Date().toISOString(),
+      });
+    }
 
     return NextResponse.json({
       ok: true,
-      claimedAt: `${claimedAt} WIB`,
+      claimedAt,
     });
   } catch {
     return NextResponse.json(
