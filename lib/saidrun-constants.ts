@@ -3,7 +3,20 @@ export const STITCH_IMAGES = {
   heroRunners: '/assets/aistudio/foto_hero_pelari_said_run_a3d34be0.jpeg',
   racePackKit: '/assets/aistudio/foto_race_pack_kit_said_run_558d5be7.jpeg',
   finishLineCelebration: '/assets/aistudio/foto_selebrasi_finish_line_0594a131.jpeg',
+  qrisPayment: '/assets/aistudio/image_8bd938cf.png',
 } as const;
+
+export const QRIS_MERCHANT_PAYLOAD =
+  '00020101021126610014COM.GO-JEK.WWW01189360091434963481800210G4963481800303UMI51440014ID.CO.QRIS.WWW0215ID10264841120850303UMI5204829953033605802ID5919HMPS Sains Data UIN6009SUKOHARJO61055716862070703A0163046730';
+
+export const SAIDRUN_DISCOVERY_SOURCES = [
+  'Instagram',
+  'Tiktok',
+  'WhatsApp',
+  'Website',
+  'Teman',
+  'Lainnya',
+] as const;
 
 export type RaceCategory = '5k' | '10k';
 export type ParticipantTier = 'civitas' | 'alumni' | 'umum';
@@ -46,79 +59,14 @@ export function formatRupiah(amount: number): string {
   return 'Rp ' + amount.toLocaleString('id-ID');
 }
 
-export interface PhotoGalleryItem {
+export interface DocumentationPhoto {
   id: string;
-  stage: 'start' | 'rute' | 'finish';
-  title: string;
-  time: string;
-  imageUrl: string;
-  objectPosition: 'object-top' | 'object-left' | 'object-right' | 'object-center';
-  alt: string;
-  bibs: string[];
+  path: string;
+  bib: string;
+  fileName: string;
+  url: string;
+  uploadedAt: string;
 }
-
-export const PHOTO_GALLERY_ITEMS: PhotoGalleryItem[] = [
-  {
-    id: 'photo-1',
-    stage: 'start',
-    title: 'Start Line • KM 0',
-    time: '06.15 WIB • Resolusi HD',
-    imageUrl: STITCH_IMAGES.heroRunners,
-    objectPosition: 'object-top',
-    alt: 'Foto pelari di Start Line KM 0 SAID RUN 2026',
-    bibs: ['5K-0142', '10K-0089', '5K-0215'],
-  },
-  {
-    id: 'photo-2',
-    stage: 'rute',
-    title: 'Gerbang Utama • KM 1,8',
-    time: '06.24 WIB • Resolusi HD',
-    imageUrl: STITCH_IMAGES.heroRunners,
-    objectPosition: 'object-left',
-    alt: 'Foto pelari melewati Gerbang Utama KM 1,8',
-    bibs: ['5K-0142', '10K-0089', '5K-0301'],
-  },
-  {
-    id: 'photo-3',
-    stage: 'rute',
-    title: 'Water Station 1 • KM 2,5',
-    time: '06.29 WIB • Resolusi HD',
-    imageUrl: STITCH_IMAGES.heroRunners,
-    objectPosition: 'object-right',
-    alt: 'Foto pelari di Water Station 1 KM 2,5',
-    bibs: ['5K-0142', '5K-0215'],
-  },
-  {
-    id: 'photo-4',
-    stage: 'rute',
-    title: 'Boulevard Kampus • KM 4,0',
-    time: '06.38 WIB • Resolusi HD',
-    imageUrl: STITCH_IMAGES.finishLineCelebration,
-    objectPosition: 'object-left',
-    alt: 'Foto pelari di Boulevard Kampus KM 4,0',
-    bibs: ['5K-0142', '10K-0089'],
-  },
-  {
-    id: 'photo-5',
-    stage: 'finish',
-    title: 'Finish Line • 00:28:14',
-    time: '06.43 WIB • Resolusi HD',
-    imageUrl: STITCH_IMAGES.finishLineCelebration,
-    objectPosition: 'object-center',
-    alt: 'Foto pelari melintasi garis Finish Line SAID RUN 2026',
-    bibs: ['5K-0142', '10K-0089', '5K-0215', '5K-0301'],
-  },
-  {
-    id: 'photo-6',
-    stage: 'finish',
-    title: 'Area Finisher & Medali',
-    time: '06.47 WIB • Resolusi HD',
-    imageUrl: STITCH_IMAGES.finishLineCelebration,
-    objectPosition: 'object-right',
-    alt: 'Foto selebrasi medali finisher SAID RUN 2026',
-    bibs: ['5K-0142', '10K-0089'],
-  },
-];
 
 export const FAQ_ITEMS = [
   {

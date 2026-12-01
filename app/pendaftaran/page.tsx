@@ -12,12 +12,13 @@ import {
   Loader2,
   LogIn,
   ShieldAlert,
-  Check,
+  Copy,
 } from 'lucide-react';
 import { SafeImage } from '@/components/SafeImage';
-import { QrCodeGraphic } from '@/components/QrCodeGraphic';
 import {
   STITCH_IMAGES,
+  QRIS_MERCHANT_PAYLOAD,
+  SAIDRUN_DISCOVERY_SOURCES,
   RaceCategory,
   ParticipantTier,
   JerseySize,
@@ -61,7 +62,7 @@ function RegistrationWizardContent() {
   const [jerseySize, setJerseySize] = useState<JerseySize>('M');
   const [phone, setPhone] = useState(userAccount.phone || '');
   const [community, setCommunity] = useState(
-    isDefaultDemoUser ? 'Sains Data Runners' : ''
+    isDefaultDemoUser ? 'Instagram' : ''
   );
 
   // Step 2
@@ -122,7 +123,14 @@ function RegistrationWizardContent() {
   };
 
   const handleNextToStep2 = () => {
-    if (!fullName.trim() || !bibName.trim() || !identityNumber.trim() || !phone.trim()) {
+    const needsNim = tier !== 'umum';
+    if (
+      !fullName.trim() ||
+      !bibName.trim() ||
+      (needsNim && !identityNumber.trim()) ||
+      !phone.trim() ||
+      !community.trim()
+    ) {
       showToast('Lengkapi semua kolom wajib pada Tahap 1.', 'warning');
       return;
     }
@@ -147,7 +155,7 @@ function RegistrationWizardContent() {
       tier,
       fullName,
       bibName,
-      identityNumber,
+      identityNumber: tier === 'umum' ? '-' : identityNumber,
       jerseySize,
       phone,
       community,
@@ -346,8 +354,8 @@ function RegistrationWizardContent() {
                     onChange={(e) => setTier(e.target.value as ParticipantTier)}
                     className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
                   >
-                    <option value="civitas">Civitas UIN RMS (Wajib NIM/NIK)</option>
-                    <option value="alumni">Alumni (Wajib Bukti Kelulusan)</option>
+                    <option value="civitas">Civitas UIN RMS (Wajib NIM)</option>
+                    <option value="alumni">Alumni (Wajib NIM)</option>
                     <option value="umum">Umum</option>
                   </select>
                 </label>
@@ -376,21 +384,20 @@ function RegistrationWizardContent() {
                   />
                 </label>
 
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-lg text-light-on-surface">
-                    {tier === 'civitas'
-                      ? 'NIM / NIK Civitas'
-                      : tier === 'alumni'
-                      ? 'Nomor Ijazah / NIM Alumni'
-                      : 'NIK KTP'}
-                  </span>
-                  <input
-                    type="text"
-                    value={identityNumber}
-                    onChange={(e) => setIdentityNumber(e.target.value)}
-                    className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
-                  />
-                </label>
+                {tier !== 'umum' && (
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-label text-label-lg text-light-on-surface">
+                      {tier === 'civitas' ? 'NIM Civitas UIN RMS' : 'NIM Alumni'}
+                    </span>
+                    <input
+                      type="text"
+                      value={identityNumber}
+                      onChange={(e) => setIdentityNumber(e.target.value)}
+                      placeholder="Masukkan NIM"
+                      className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
+                    />
+                  </label>
+                )}
 
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-lg text-light-on-surface">
@@ -423,14 +430,22 @@ function RegistrationWizardContent() {
 
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-lg text-light-on-surface">
-                    Asal Komunitas (Opsional)
+                    Darimana kamu tahu Said Run
                   </span>
-                  <input
-                    type="text"
+                  <select
                     value={community}
                     onChange={(e) => setCommunity(e.target.value)}
                     className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
-                  />
+                  >
+                    <option value="" disabled>
+                      Pilih sumber informasi...
+                    </option>
+                    {SAIDRUN_DISCOVERY_SOURCES.map((source) => (
+                      <option key={source} value={source}>
+                        {source}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
 
@@ -581,45 +596,54 @@ function RegistrationWizardContent() {
                   </button>
                 </div>
 
-                <div className="p-gutter-sm sm:p-gutter-md rounded border border-light-outline-variant bg-light-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+                <button
+                  type="button"
+                  aria-pressed={hasInsurance}
+                  onClick={() => setHasInsurance((prev) => !prev)}
+                  className={`w-full text-left p-gutter-sm sm:p-gutter-md rounded-lg border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm ${
+                    hasInsurance
+                      ? 'bg-light-primary text-light-on-primary border-light-primary shadow-sm'
+                      : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:border-light-primary'
+                  }`}
+                >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-title text-title-md text-light-on-surface">
+                      <p
+                        className={`font-title text-title-md ${
+                          hasInsurance ? 'text-light-on-primary' : 'text-light-on-surface'
+                        }`}
+                      >
                         Asuransi Perlindungan Lomba
                       </p>
-                      <span className="font-mono text-mono-md text-light-primary tabular-nums whitespace-nowrap">
+                      <span
+                        className={`font-mono text-mono-md tabular-nums whitespace-nowrap ${
+                          hasInsurance ? 'text-light-on-primary' : 'text-light-primary'
+                        }`}
+                      >
                         +{formatRupiah(INSURANCE_PRICE)}
                       </span>
                     </div>
-                    <p className="font-body text-body-md text-light-on-surface-variant">
+                    <p
+                      className={`font-body text-body-md ${
+                        hasInsurance
+                          ? 'text-light-on-primary/90'
+                          : 'text-light-on-surface-variant'
+                      }`}
+                    >
                       Perlindungan kecelakaan diri selama pelaksanaan SAID RUN 2026 (e-polis dikirim
                       via email).
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={hasInsurance}
-                    onClick={() => setHasInsurance((prev) => !prev)}
-                    className={`self-start sm:self-center shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded border font-label text-label-md transition-colors ${
+                  <span
+                    className={`self-start sm:self-center shrink-0 px-3 py-1.5 rounded font-label text-label-sm whitespace-nowrap ${
                       hasInsurance
-                        ? 'bg-light-primary text-light-on-primary border-light-primary'
-                        : 'bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant hover:border-light-primary'
+                        ? 'bg-light-surface-container-lowest text-light-primary'
+                        : 'bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant'
                     }`}
                   >
-                    <span
-                      className={`w-4 h-4 rounded-sm flex items-center justify-center border ${
-                        hasInsurance
-                          ? 'bg-light-on-primary/20 border-light-on-primary text-light-on-primary'
-                          : 'border-light-outline text-transparent'
-                      }`}
-                      aria-hidden="true"
-                    >
-                      <Check className="w-3 h-3" />
-                    </span>
-                    <span>{hasInsurance ? 'Dipilih' : 'Pilih Tambahan'}</span>
-                  </button>
-                </div>
+                    {hasInsurance ? 'Asuransi Dipilih' : 'Pilih Layanan'}
+                  </span>
+                </button>
 
                 <div className="p-gutter-sm sm:p-gutter-md rounded border border-light-outline-variant/80 bg-light-surface-container-lowest flex flex-col gap-gutter-sm">
                   <h3 className="font-title text-title-md text-light-on-surface">
@@ -680,15 +704,31 @@ function RegistrationWizardContent() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-center">
-                <div className="bg-light-surface-container-low rounded-lg p-gutter-md sm:p-gutter-lg flex flex-col items-center gap-gutter-md border border-light-outline-variant/60">
-                  <QrCodeGraphic
-                    value={createdRegistration?.trxId || 'TRX-SR26-08914'}
-                    size={176}
-                    className="w-40 h-40 sm:w-44 sm:h-44"
-                  />
-                  <span className="font-mono text-mono-md text-light-on-surface tabular-nums break-all text-center">
+                <div className="bg-light-surface-container-low rounded-lg p-gutter-md sm:p-gutter-lg flex flex-col items-center gap-gutter-sm border border-light-outline-variant/60">
+                  <div className="w-full max-w-[240px] rounded-lg overflow-hidden bg-white border border-light-outline-variant/50 shadow-xs">
+                    <SafeImage
+                      src={STITCH_IMAGES.qrisPayment}
+                      alt="QRIS Pembayaran HMPS Sains Data UIN (NMID: ID1026484112085)"
+                      width={260}
+                      height={380}
+                      priority
+                      className="w-full h-auto object-contain"
+                    />
+                  </div>
+                  <span className="font-mono text-mono-md text-light-on-surface tabular-nums break-all text-center pt-1">
                     ID: {createdRegistration?.trxId || 'TRX-SR26-08914'}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(QRIS_MERCHANT_PAYLOAD);
+                      showToast('Kode string QRIS berhasil disalin.', 'success');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-primary hover:bg-light-surface-container"
+                  >
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Salin Kode QRIS</span>
+                  </button>
                 </div>
 
                 <div className="flex flex-col gap-gutter-md min-w-0">

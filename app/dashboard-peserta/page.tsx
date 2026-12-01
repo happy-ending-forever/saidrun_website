@@ -19,9 +19,11 @@ import {
   ShieldAlert,
   Footprints,
   Flag,
+  Camera,
 } from 'lucide-react';
 import { SafeImage } from '@/components/SafeImage';
 import { QrCodeGraphic } from '@/components/QrCodeGraphic';
+import { QrCameraScanner } from '@/components/QrCameraScanner';
 import {
   STITCH_IMAGES,
   CATEGORY_LABELS,
@@ -45,9 +47,11 @@ export default function DashboardPesertaPage() {
     hasRegisteredRace,
     logoutAccount,
     submitChangeRequest,
+    verifyAndClaimOwnRacePack,
     showToast,
   } = useSaidRun();
   const [activeTab, setActiveTab] = useState<ParticipantTab>('tiket');
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   // Change request form state
   const [changeField, setChangeField] = useState<'jerseySize' | 'category'>('jerseySize');
@@ -618,6 +622,38 @@ export default function DashboardPesertaPage() {
                   </p>
                 </div>
               </div>
+
+              <div className="pt-gutter-md border-t border-light-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                <div className="min-w-0 flex flex-col gap-1">
+                  <h3 className="font-title text-title-md text-light-on-surface">
+                    Verifikasi Pengambilan Race Pack via Kamera
+                  </h3>
+                  <p className="font-body text-body-md text-light-on-surface-variant">
+                    {activeParticipant.racePackClaimed
+                      ? `Pengambilan Race Pack telah terverifikasi pada ${
+                          activeParticipant.racePackClaimedAt || '19 Sep 2026'
+                        }.`
+                      : isVerified
+                      ? 'Pembayaran sudah terverifikasi. Klik Scan QR dan arahkan kamera ke QR Code resmi Panitia di meja pengambilan.'
+                      : 'Tombol Scan QR belum aktif karena pembayaran Anda belum diverifikasi oleh Admin.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!isVerified || activeParticipant.racePackClaimed}
+                  onClick={() => setScannerOpen(true)}
+                  className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded font-label text-label-lg sm:whitespace-nowrap transition-colors ${
+                    !isVerified || activeParticipant.racePackClaimed
+                      ? 'bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 opacity-60 cursor-not-allowed'
+                      : 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
+                  }`}
+                >
+                  <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {activeParticipant.racePackClaimed ? 'Sudah Terverifikasi' : 'Scan QR'}
+                  </span>
+                </button>
+              </div>
             </section>
           )}
 
@@ -793,7 +829,7 @@ export default function DashboardPesertaPage() {
                         Foto Peserta (Photo Tagging)
                       </span>
                       <Link
-                        href={`/galeri-foto?bib=${activeParticipant.bib || ''}`}
+                        href="/galeri-foto"
                         className="inline-flex flex-wrap items-center gap-1 font-label text-label-lg text-light-primary hover:underline pt-1"
                       >
                         <span>Lihat Foto BIB {activeParticipant.bib}</span>
@@ -807,6 +843,12 @@ export default function DashboardPesertaPage() {
           )}
         </main>
       </div>
+
+      <QrCameraScanner
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onVerifyCode={verifyAndClaimOwnRacePack}
+      />
     </div>
   );
 }

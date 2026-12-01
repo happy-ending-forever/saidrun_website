@@ -131,6 +131,7 @@ interface SaidRunContextValue {
   }) => ParticipantRecord;
   resolvePaymentReview: (participantId: string, approve: boolean) => void;
   claimRacePackByToken: (tokenOrBib: string) => { ok: boolean; message: string; participant?: ParticipantRecord };
+  verifyAndClaimOwnRacePack: (scannedQr: string) => Promise<{ ok: boolean; message: string }>;
   submitChangeRequest: (field: 'jerseySize' | 'category', newValue: string) => void;
   resolveChangeRequest: (requestId: string, approve: boolean) => void;
   showToast: (text: string, tone?: 'success' | 'warning' | 'error') => void;
@@ -817,6 +818,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         showToast('Hanya Admin yang dapat memverifikasi pembayaran peserta.', 'error');
         return;
       }
+      let syncedEntry: { email: string; bib: string } | null = null;
       setParticipants((prev) =>
         prev.map((p) => {
           if (p.id !== participantId) return p;
@@ -827,6 +829,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           const numStr = String(350 + prev.length).padStart(4, '0');
           const bib = p.bib || `${prefix}-${numStr}`;
           const token = p.token || `SR26-QR-${prefix}${numStr}`;
+          syncedEntry = { email: p.email, bib };
           return {
             ...p,
             bib,
@@ -837,6 +840,24 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           };
         })
       );
+      if (approve && syncedEntry) {
+        const entry = syncedEntry;
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          void supabase.auth.getSession().then(({ data }) => {
+            const accessToken = data.session?.access_token;
+            if (!accessToken) return;
+            void fetch('/api/admin/participant-bib', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${accessToken}`,
+              },
+              body: JSON.stringify({ entries: [entry] }),
+            }).catch(() => undefined);
+          });
+        }
+      }
       showToast(
         approve
           ? 'Pembayaran disetujui dan E-Ticket QR diterbitkan.'
@@ -885,6 +906,95 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       return { ok: true, message: 'Race Pack berhasil diserahkan.', participant: updated };
     },
     [participants, showToast, userRole]
+  );
+
+  const verifyAndClaimOwnRacePack = useCallback(
+    async (scannedQr: string): Promise<{ ok: boolean; message: string }> => {
+      if (!isAuthenticated || userRole !== 'peserta') {
+        const msg = 'Silakan masuk menggunakan akun peserta terlebih dahulu.';
+        showToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+      if (!activeParticipant) {
+        const msg = 'Data kepesertaan tidak ditemukan.';
+        showToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+      if (activeParticipant.status !== 'Terverifikasi') {
+        const msg = 'Pembayaran Anda belum diverifikasi oleh Admin.';
+        showToast(msg, 'warning');
+        return { ok: false, message: msg };
+      }
+      if (activeParticipant.racePackClaimed) {
+        const msg = 'Race Pack Anda sudah tercatat diambil sebelumnya.';
+        showToast(msg, 'warning');
+        return { ok: false, message: msg };
+      }
+
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        const msg = 'Konfigurasi Supabase belum tersedia.';
+        showToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) {
+          const msg = 'Sesi login Anda berakhir. Silakan masuk kembali.';
+          showToast(msg, 'error');
+          return { ok: false, message: msg };
+        }
+
+        const res = await fetch('/api/racepack/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ qrCode: scannedQr.trim() }),
+        });
+
+        const rawText = await res.text();
+        let data: { ok?: boolean; claimedAt?: string; error?: string } = {};
+        try {
+          data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+        } catch {
+          data = { error: `Respons server tidak valid (HTTP ${res.status}).` };
+        }
+
+        if (!res.ok || !data.ok) {
+          const msg =
+            data.error || 'QR Code tidak sesuai dengan QR resmi pengambilan Race Pack.';
+          showToast(msg, 'error');
+          return { ok: false, message: msg };
+        }
+
+        const claimedAt = data.claimedAt || '19 Sep 2026 • Baru saja';
+        setParticipants((prev) =>
+          prev.map((p) => {
+            if (p.id !== activeParticipant.id) return p;
+            return {
+              ...p,
+              racePackClaimed: true,
+              racePackClaimedAt: claimedAt,
+              chipTime: p.chipTime || (p.category === '5k' ? '00:29:45' : '00:54:12'),
+              rank: p.rank || (p.category === '5k' ? '#42 / 843' : '#39 / 413'),
+            };
+          })
+        );
+
+        const successMsg = 'Pengambilan Race Pack Anda berhasil diverifikasi!';
+        showToast(successMsg, 'success');
+        return { ok: true, message: successMsg };
+      } catch {
+        const msg = 'Gagal menghubungi server verifikasi QR. Periksa koneksi internet Anda.';
+        showToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+    },
+    [activeParticipant, isAuthenticated, showToast, userRole]
   );
 
   const submitChangeRequest = useCallback(
@@ -1008,6 +1118,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         submitRegistration,
         resolvePaymentReview,
         claimRacePackByToken,
+        verifyAndClaimOwnRacePack,
         submitChangeRequest,
         resolveChangeRequest,
         showToast,

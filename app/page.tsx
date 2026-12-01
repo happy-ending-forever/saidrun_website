@@ -13,7 +13,6 @@ import {
   ArrowRight,
   MapPin,
   Award,
-  Images,
   ChevronDown,
 } from 'lucide-react';
 import { TopNavbar, SiteFooter } from '@/components/SiteShell';
@@ -561,13 +560,6 @@ export default function HomePage() {
                     <span>Buka Dashboard Peserta</span>
                   </Link>
                 )}
-                <Link
-                  href="/galeri-foto"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-100 text-center sm:whitespace-nowrap"
-                >
-                  <Images className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Galeri Foto BIB</span>
-                </Link>
               </div>
             </div>
             <div className="lg:col-span-5 relative min-h-[200px] lg:min-h-[300px] order-1 lg:order-2">

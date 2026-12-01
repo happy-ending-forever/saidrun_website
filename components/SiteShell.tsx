@@ -27,20 +27,18 @@ export function TopNavbar({ variant = 'subpage' }: TopNavbarProps) {
           { href: '#tentang-event', label: 'Tentang Event' },
           { href: '#kategori-lomba', label: 'Kategori Lomba' },
           { href: '#race-pack', label: 'Race Pack' },
-          { href: '#hasil-foto', label: 'Hasil & Foto' },
+          { href: '#hasil-foto', label: 'Hasil Lomba' },
           { href: '#faq', label: 'FAQ' },
         ]
       : isAdmin
       ? [
           { href: '/', label: 'Beranda' },
           { href: '/rute-lomba', label: 'Rute Lomba' },
-          { href: '/galeri-foto', label: 'Galeri Foto BIB' },
           { href: '/dashboard-admin', label: 'Dashboard Admin' },
         ]
       : [
           { href: '/', label: 'Beranda' },
           { href: '/rute-lomba', label: 'Rute Lomba' },
-          { href: '/galeri-foto', label: 'Galeri Foto BIB' },
           { href: '/dashboard-peserta', label: 'Portal Peserta' },
         ];
 
@@ -259,11 +257,6 @@ export function SiteFooter({ variant = 'home' }: { variant?: 'home' | 'rute' | '
           {variant !== 'rute' && (
             <Link href="/rute-lomba" className="font-label text-label-lg text-light-inverse-on-surface hover:underline whitespace-nowrap">
               Peta Rute
-            </Link>
-          )}
-          {variant !== 'galeri' && (
-            <Link href="/galeri-foto" className="font-label text-label-lg text-light-inverse-on-surface hover:underline whitespace-nowrap">
-              Galeri Foto BIB
             </Link>
           )}
           {isAdmin ? (

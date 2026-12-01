@@ -1,6 +1,6 @@
 {
   "name": "SAID RUN 2026 — UIN Raden Mas Said Surakarta",
   "description": "Portal resmi event lari tahunan SAID RUN 2026 UIN Raden Mas Said Surakarta: pendaftaran 4 tahap, pembayaran QRIS, e-ticket QR, peta rute, galeri foto BIB, dan dashboard panitia.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
