@@ -5,6 +5,7 @@ import {
   bindEmailToBibServer,
   computeServerTotalAmount,
   generateUniqueBib,
+  getServerSupabaseAdmin,
   listAllChangeRequests,
   listAllRegistrations,
   readRegistrationByUserId,
@@ -29,6 +30,34 @@ function cleanStr(val: unknown, maxLen: number): string {
 
 export async function GET(req: NextRequest) {
   try {
+    if (req.nextUrl.searchParams.get('summary') === '1') {
+      const supabaseAdmin = getServerSupabaseAdmin();
+      if (!supabaseAdmin) {
+        return NextResponse.json({
+          totalRegistered: 0,
+          verifiedCount: 0,
+          pendingPaymentCount: 0,
+          claimedRacePackCount: 0,
+          quota5kRemaining: 1000,
+          quota10kRemaining: 500,
+        });
+      }
+      const all = await listAllRegistrations(supabaseAdmin);
+      const active = all.filter((p) => p.status !== 'Ditolak');
+      const count5k = active.filter((p) => p.category === '5k').length;
+      const count10k = active.filter((p) => p.category === '10k').length;
+      return NextResponse.json({
+        totalRegistered: active.length,
+        verifiedCount: all.filter((p) => p.status === 'Terverifikasi').length,
+        pendingPaymentCount: all.filter(
+          (p) => p.status === 'Menunggu Pembayaran' || p.status === 'Perlu Pemeriksaan'
+        ).length,
+        claimedRacePackCount: all.filter((p) => p.racePackClaimed).length,
+        quota5kRemaining: Math.max(0, 1000 - count5k),
+        quota10kRemaining: Math.max(0, 500 - count10k),
+      });
+    }
+
     const caller = await authenticateSupabaseCaller(req);
     if (!caller.ok) {
       return NextResponse.json({ error: caller.error }, { status: caller.status });

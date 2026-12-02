@@ -74,6 +74,142 @@ export const BIB_REGEX = /^[A-Z0-9][A-Z0-9-]{1,23}$/;
 export const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
 
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toUpperCase();
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist')
+  );
+}
+
+function mapDbRowToParticipant(row: Record<string, unknown>): ServerParticipantRecord {
+  return {
+    id: String(row.id || ''),
+    userId: String(row.user_id || ''),
+    bib: typeof row.bib === 'string' ? row.bib : null,
+    token: typeof row.token === 'string' ? row.token : null,
+    trxId: String(row.trx_id || ''),
+    fullName: String(row.full_name || ''),
+    bibName: String(row.bib_name || ''),
+    email: String(row.email || ''),
+    identityNumber: String(row.identity_number || '-'),
+    phone: String(row.phone || ''),
+    community: String(row.community || ''),
+    category: (row.category === '10k' ? '10k' : '5k') as RaceCategory,
+    tier: (row.tier === 'alumni' || row.tier === 'umum' ? row.tier : 'civitas') as ParticipantTier,
+    jerseySize: (
+      row.jersey_size === 'S' ||
+      row.jersey_size === 'L' ||
+      row.jersey_size === 'XL'
+        ? row.jersey_size
+        : 'M'
+    ) as JerseySize,
+    emergencyName: String(row.emergency_name || ''),
+    emergencyRelation: String(row.emergency_relation || ''),
+    emergencyPhone: String(row.emergency_phone || ''),
+    bloodType: (
+      row.blood_type === 'A' ||
+      row.blood_type === 'B' ||
+      row.blood_type === 'AB'
+        ? row.blood_type
+        : 'O'
+    ) as BloodType,
+    medicalHistory: String(row.medical_history || 'Tidak ada.'),
+    hasInsurance: Boolean(row.has_insurance),
+    promoCode: String(row.promo_code || ''),
+    totalAmount: Number(row.total_amount || 0),
+    paidAmount: Number(row.paid_amount || 0),
+    status: (
+      row.status === 'Terverifikasi' ||
+      row.status === 'Perlu Pemeriksaan' ||
+      row.status === 'Ditolak'
+        ? row.status
+        : 'Menunggu Pembayaran'
+    ) as ServerPaymentStatus,
+    paymentNote: typeof row.payment_note === 'string' ? row.payment_note : undefined,
+    racePackClaimed: Boolean(row.race_pack_claimed),
+    racePackClaimedAt:
+      typeof row.race_pack_claimed_at === 'string' ? row.race_pack_claimed_at : undefined,
+    chipTime: typeof row.chip_time === 'string' ? row.chip_time : undefined,
+    rank: typeof row.rank === 'string' ? row.rank : undefined,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+  };
+}
+
+function mapParticipantToDbRow(record: ServerParticipantRecord): Record<string, unknown> {
+  return {
+    id: record.id,
+    user_id: record.userId,
+    bib: record.bib,
+    token: record.token,
+    trx_id: record.trxId,
+    full_name: record.fullName,
+    bib_name: record.bibName,
+    email: record.email,
+    identity_number: record.identityNumber,
+    phone: record.phone,
+    community: record.community,
+    category: record.category,
+    tier: record.tier,
+    jersey_size: record.jerseySize,
+    emergency_name: record.emergencyName,
+    emergency_relation: record.emergencyRelation,
+    emergency_phone: record.emergencyPhone,
+    blood_type: record.bloodType,
+    medical_history: record.medicalHistory,
+    has_insurance: record.hasInsurance,
+    promo_code: record.promoCode,
+    total_amount: record.totalAmount,
+    paid_amount: record.paidAmount,
+    status: record.status,
+    payment_note: record.paymentNote ?? null,
+    race_pack_claimed: record.racePackClaimed,
+    race_pack_claimed_at: record.racePackClaimedAt ?? null,
+    chip_time: record.chipTime ?? null,
+    rank: record.rank ?? null,
+    created_at: record.createdAt,
+    updated_at: record.updatedAt,
+  };
+}
+
+function mapDbRowToChangeRequest(row: Record<string, unknown>): ServerChangeRequest {
+  return {
+    id: String(row.id || ''),
+    userId: String(row.user_id || ''),
+    participantId: String(row.participant_id || ''),
+    participantName: String(row.participant_name || ''),
+    bib: String(row.bib || ''),
+    field: row.field === 'category' ? 'category' : 'jerseySize',
+    fieldLabel: String(row.field_label || ''),
+    oldValue: String(row.old_value || ''),
+    newValue: String(row.new_value || ''),
+    status:
+      row.status === 'Disetujui' || row.status === 'Ditolak' ? row.status : 'Menunggu',
+    createdAt: String(row.created_at || ''),
+  };
+}
+
+function mapChangeRequestToDbRow(record: ServerChangeRequest): Record<string, unknown> {
+  return {
+    id: record.id,
+    user_id: record.userId,
+    participant_id: record.participantId,
+    participant_name: record.participantName,
+    bib: record.bib,
+    field: record.field,
+    field_label: record.fieldLabel,
+    old_value: record.oldValue,
+    new_value: record.newValue,
+    status: record.status,
+    created_at: record.createdAt,
+  };
+}
+
 export function getServerSupabaseAdmin(): SupabaseClient | null {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '';
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
@@ -125,7 +261,7 @@ export async function authenticateSupabaseCaller(req: NextRequest) {
     return {
       ok: false as const,
       status: 500,
-      error: 'Konfigurasi server Supabase belum lengkap.',
+      error: 'Konfigurasi server Supabase belum lengkap (SUPABASE_SERVICE_ROLE_KEY).',
     };
   }
 
@@ -307,7 +443,7 @@ function getChangeRequestPath(requestId: string): string {
   return `${CHANGE_REQUESTS_PREFIX}/${requestId}.json`;
 }
 
-export async function readRegistrationByUserId(
+async function readRegistrationFromStorage(
   supabaseAdmin: SupabaseClient,
   userId: string
 ): Promise<ServerParticipantRecord | null> {
@@ -328,25 +464,7 @@ export async function readRegistrationByUserId(
   }
 }
 
-export async function writeRegistrationRecord(
-  supabaseAdmin: SupabaseClient,
-  record: ServerParticipantRecord
-): Promise<void> {
-  await ensureDocumentationBucket(supabaseAdmin);
-  const path = getRegistrationPath(record.userId);
-  const jsonBytes = Buffer.from(JSON.stringify(record, null, 2), 'utf8');
-  const { error } = await supabaseAdmin.storage
-    .from(DOCUMENTATION_BUCKET)
-    .upload(path, jsonBytes, {
-      contentType: 'application/json',
-      upsert: true,
-    });
-  if (error) {
-    throw new Error(`Gagal menyimpan data pendaftaran ke server: ${error.message}`);
-  }
-}
-
-export async function listAllRegistrations(
+async function listAllRegistrationsFromStorage(
   supabaseAdmin: SupabaseClient
 ): Promise<ServerParticipantRecord[]> {
   await ensureDocumentationBucket(supabaseAdmin);
@@ -393,10 +511,152 @@ export async function listAllRegistrations(
   );
 }
 
+export async function readRegistrationByUserId(
+  supabaseAdmin: SupabaseClient,
+  userId: string
+): Promise<ServerParticipantRecord | null> {
+  if (!SAFE_ID_REGEX.test(userId)) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('registrations')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (!error && data) {
+      return mapDbRowToParticipant(data as Record<string, unknown>);
+    }
+    if (error && !isMissingTableError(error)) {
+      // Fall through to storage check if unexpected DB error
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return readRegistrationFromStorage(supabaseAdmin, userId);
+}
+
+export async function writeRegistrationRecord(
+  supabaseAdmin: SupabaseClient,
+  record: ServerParticipantRecord
+): Promise<void> {
+  let savedToPostgres = false;
+  let postgresTableExists = false;
+
+  try {
+    const { error: dbErr } = await supabaseAdmin
+      .from('registrations')
+      .upsert(mapParticipantToDbRow(record), { onConflict: 'user_id' });
+
+    if (!dbErr) {
+      savedToPostgres = true;
+      postgresTableExists = true;
+    } else if (!isMissingTableError(dbErr)) {
+      throw new Error(`Gagal menyimpan data ke database Supabase: ${dbErr.message}`);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Gagal menyimpan data ke database')) {
+      throw err;
+    }
+  }
+
+  // Always mirror/fallback to private Supabase Storage bucket
+  try {
+    await ensureDocumentationBucket(supabaseAdmin);
+    const path = getRegistrationPath(record.userId);
+    const jsonBytes = Buffer.from(JSON.stringify(record, null, 2), 'utf8');
+    const { error: storageErr } = await supabaseAdmin.storage
+      .from(DOCUMENTATION_BUCKET)
+      .upload(path, jsonBytes, {
+        contentType: 'application/json',
+        upsert: true,
+      });
+
+    if (storageErr && !savedToPostgres) {
+      throw new Error(`Gagal menyimpan data pendaftaran ke server: ${storageErr.message}`);
+    }
+  } catch (err) {
+    if (!savedToPostgres && !postgresTableExists) {
+      throw err;
+    }
+  }
+}
+
+export async function listAllRegistrations(
+  supabaseAdmin: SupabaseClient
+): Promise<ServerParticipantRecord[]> {
+  let dbRows: ServerParticipantRecord[] = [];
+  let postgresAvailable = false;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('registrations')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      postgresAvailable = true;
+      dbRows = data.map((row) => mapDbRowToParticipant(row as Record<string, unknown>));
+    }
+  } catch {
+    // Fall back to storage
+  }
+
+  const storageRows = await listAllRegistrationsFromStorage(supabaseAdmin);
+
+  if (!postgresAvailable) {
+    return storageRows;
+  }
+
+  // Merge any storage-only records that haven't been backfilled into Postgres yet
+  const byUserId = new Map<string, ServerParticipantRecord>();
+  for (const r of dbRows) {
+    byUserId.set(r.userId, r);
+  }
+  const missingInDb: ServerParticipantRecord[] = [];
+  for (const r of storageRows) {
+    if (!byUserId.has(r.userId)) {
+      byUserId.set(r.userId, r);
+      missingInDb.push(r);
+    }
+  }
+  if (missingInDb.length > 0) {
+    try {
+      await supabaseAdmin
+        .from('registrations')
+        .upsert(missingInDb.map(mapParticipantToDbRow), { onConflict: 'user_id' });
+    } catch {
+      // Non-blocking backfill
+    }
+  }
+
+  return Array.from(byUserId.values()).sort(
+    (a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+}
+
 export async function readChangeRequestById(
   supabaseAdmin: SupabaseClient,
   requestId: string
 ): Promise<ServerChangeRequest | null> {
+  if (!SAFE_ID_REGEX.test(requestId)) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('change_requests')
+      .select('*')
+      .eq('id', requestId)
+      .maybeSingle();
+
+    if (!error && data) {
+      return mapDbRowToChangeRequest(data as Record<string, unknown>);
+    }
+  } catch {
+    // Fall back to storage
+  }
+
   try {
     const path = getChangeRequestPath(requestId);
     const { data, error } = await supabaseAdmin.storage
@@ -418,62 +678,108 @@ export async function writeChangeRequestRecord(
   supabaseAdmin: SupabaseClient,
   record: ServerChangeRequest
 ): Promise<void> {
-  await ensureDocumentationBucket(supabaseAdmin);
-  const path = getChangeRequestPath(record.id);
-  const jsonBytes = Buffer.from(JSON.stringify(record, null, 2), 'utf8');
-  const { error } = await supabaseAdmin.storage
-    .from(DOCUMENTATION_BUCKET)
-    .upload(path, jsonBytes, {
-      contentType: 'application/json',
-      upsert: true,
-    });
-  if (error) {
-    throw new Error(`Gagal menyimpan pengajuan perubahan data: ${error.message}`);
+  let savedToPostgres = false;
+
+  try {
+    const { error: dbErr } = await supabaseAdmin
+      .from('change_requests')
+      .upsert(mapChangeRequestToDbRow(record), { onConflict: 'id' });
+    if (!dbErr) {
+      savedToPostgres = true;
+    } else if (!isMissingTableError(dbErr)) {
+      throw new Error(`Gagal menyimpan pengajuan perubahan ke database: ${dbErr.message}`);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Gagal menyimpan pengajuan')) {
+      throw err;
+    }
+  }
+
+  try {
+    await ensureDocumentationBucket(supabaseAdmin);
+    const path = getChangeRequestPath(record.id);
+    const jsonBytes = Buffer.from(JSON.stringify(record, null, 2), 'utf8');
+    const { error } = await supabaseAdmin.storage
+      .from(DOCUMENTATION_BUCKET)
+      .upload(path, jsonBytes, {
+        contentType: 'application/json',
+        upsert: true,
+      });
+    if (error && !savedToPostgres) {
+      throw new Error(`Gagal menyimpan pengajuan perubahan data: ${error.message}`);
+    }
+  } catch (err) {
+    if (!savedToPostgres) {
+      throw err;
+    }
   }
 }
 
 export async function listAllChangeRequests(
   supabaseAdmin: SupabaseClient
 ): Promise<ServerChangeRequest[]> {
+  let dbRows: ServerChangeRequest[] = [];
+  let postgresAvailable = false;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('change_requests')
+      .select('*')
+      .order('id', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      postgresAvailable = true;
+      dbRows = data.map((row) => mapDbRowToChangeRequest(row as Record<string, unknown>));
+    }
+  } catch {
+    // Fall back to storage
+  }
+
   await ensureDocumentationBucket(supabaseAdmin);
   const { data: files, error } = await supabaseAdmin.storage
     .from(DOCUMENTATION_BUCKET)
     .list(CHANGE_REQUESTS_PREFIX, { limit: 500 });
 
-  if (error || !files || files.length === 0) {
-    return [];
-  }
-
-  const jsonFiles = files.filter((f) => f.name && f.name.endsWith('.json'));
-  const results: ServerChangeRequest[] = [];
-  const chunkSize = 20;
-
-  for (let i = 0; i < jsonFiles.length; i += chunkSize) {
-    const chunk = jsonFiles.slice(i, i + chunkSize);
-    const downloaded = await Promise.all(
-      chunk.map(async (file) => {
-        try {
-          const { data } = await supabaseAdmin.storage
-            .from(DOCUMENTATION_BUCKET)
-            .download(`${CHANGE_REQUESTS_PREFIX}/${file.name}`);
-          if (!data) return null;
-          const text = await data.text();
-          const parsed = JSON.parse(text) as ServerChangeRequest;
-          if (!parsed || typeof parsed !== 'object' || !parsed.id) {
+  const storageRows: ServerChangeRequest[] = [];
+  if (!error && files && files.length > 0) {
+    const jsonFiles = files.filter((f) => f.name && f.name.endsWith('.json'));
+    const chunkSize = 20;
+    for (let i = 0; i < jsonFiles.length; i += chunkSize) {
+      const chunk = jsonFiles.slice(i, i + chunkSize);
+      const downloaded = await Promise.all(
+        chunk.map(async (file) => {
+          try {
+            const { data } = await supabaseAdmin.storage
+              .from(DOCUMENTATION_BUCKET)
+              .download(`${CHANGE_REQUESTS_PREFIX}/${file.name}`);
+            if (!data) return null;
+            const text = await data.text();
+            const parsed = JSON.parse(text) as ServerChangeRequest;
+            if (!parsed || typeof parsed !== 'object' || !parsed.id) {
+              return null;
+            }
+            return parsed;
+          } catch {
             return null;
           }
-          return parsed;
-        } catch {
-          return null;
-        }
-      })
-    );
-    for (const item of downloaded) {
-      if (item) results.push(item);
+        })
+      );
+      for (const item of downloaded) {
+        if (item) storageRows.push(item);
+      }
     }
   }
 
-  return results.sort((a, b) => (a.id < b.id ? 1 : -1));
+  if (!postgresAvailable) {
+    return storageRows.sort((a, b) => (a.id < b.id ? 1 : -1));
+  }
+
+  const byId = new Map<string, ServerChangeRequest>();
+  for (const r of dbRows) byId.set(r.id, r);
+  for (const r of storageRows) {
+    if (!byId.has(r.id)) byId.set(r.id, r);
+  }
+  return Array.from(byId.values()).sort((a, b) => (a.id < b.id ? 1 : -1));
 }
 
 export function computeServerTotalAmount(params: {
@@ -502,12 +808,8 @@ export function generateUniqueBib(
       .map((r) => (r.bib || '').trim().toUpperCase())
       .filter(Boolean)
   );
-  // Reserve demo sample BIBs
-  usedBibs.add('5K-0142');
-  usedBibs.add('10K-0089');
-  usedBibs.add('5K-0215');
 
-  let seq = 355 + existingRecords.length;
+  let seq = 101 + existingRecords.length;
   while (seq < 9999) {
     const numStr = String(seq).padStart(4, '0');
     const candidateBib = `${prefix}-${numStr}`;
