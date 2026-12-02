@@ -10,6 +10,7 @@ import type {
   BloodType,
 } from './saidrun-constants';
 import { getSupabaseClient } from './supabase';
+import { validateEmailRules } from './email-rules';
 
 export type PaymentStatus = 'Terverifikasi' | 'Perlu Pemeriksaan' | 'Menunggu Pembayaran' | 'Ditolak';
 
@@ -103,7 +104,7 @@ interface SaidRunContextValue {
   };
   loginAccount: (email: string, password: string) => Promise<AuthActionResult>;
   registerAccount: (
-    account: UserAccount & { password: string }
+    account: UserAccount & { password: string; agreed?: boolean }
   ) => Promise<AuthActionResult>;
   resetPassword: (email: string) => Promise<AuthActionResult>;
   updateAccountPassword: (newPassword: string) => Promise<AuthActionResult>;
@@ -570,8 +571,15 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: msg };
       }
 
+      const emailCheck = validateEmailRules(email);
+      if (!emailCheck.valid) {
+        const msg = emailCheck.error || 'Format email tidak valid.';
+        showToast(msg, 'warning');
+        return { ok: false, error: msg };
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: emailCheck.normalizedEmail,
         password,
       });
 
@@ -598,7 +606,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
 
   const registerAccount = useCallback(
     async (
-      account: UserAccount & { password: string }
+      account: UserAccount & { password: string; agreed?: boolean }
     ): Promise<AuthActionResult> => {
       const supabase = getSupabaseClient();
       if (!supabase) {
@@ -608,67 +616,68 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       }
 
       const cleanName = account.fullName.trim();
-      const cleanEmail = account.email.trim();
       const cleanPhone = account.phone.trim();
+      const emailCheck = validateEmailRules(account.email);
+      if (!emailCheck.valid) {
+        const msg = emailCheck.error || 'Alamat email tidak valid.';
+        showToast(msg, 'warning');
+        return { ok: false, error: msg };
+      }
 
-      const { data, error } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password: account.password,
-        options: {
-          data: {
-            full_name: cleanName,
+      try {
+        const regRes = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: cleanName,
+            email: emailCheck.normalizedEmail,
             phone: cleanPhone,
-          },
-          emailRedirectTo:
-            typeof window !== 'undefined'
-              ? `${window.location.origin}/masuk-daftar`
-              : undefined,
-        },
-      });
-
-      if (error || !data.user) {
-        const translated = translateSupabaseAuthError(
-          error?.message || 'Gagal mendaftarkan akun.'
-        );
-        showToast(translated, 'error');
-        return { ok: false, error: translated };
-      }
-
-      // Best-effort profile sync when session exists immediately (always peserta on public signup)
-      if (data.session) {
-        try {
-          await supabase.from('profiles').upsert(
-            {
-              id: data.user.id,
-              full_name: cleanName,
-              email: cleanEmail,
-              phone: cleanPhone,
-              role: 'peserta',
-            },
-            { onConflict: 'id' }
-          );
-        } catch {
-          // Non-blocking if profiles table has not been provisioned yet
-        }
-        syncUserToParticipant(data.user, {
-          account: { fullName: cleanName, email: cleanEmail, phone: cleanPhone },
-          role: 'peserta',
+            password: account.password,
+            agreed: account.agreed !== false,
+          }),
         });
-        showToast(`Akun ${cleanName} terdaftar. Silakan lanjut pilih kategori.`, 'success');
-        return { ok: true, role: 'peserta', needsEmailConfirmation: false };
-      }
 
-      setUserAccount({
-        fullName: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-      });
-      setUserRole('peserta');
-      showToast(
-        'Pendaftaran akun berhasil! Silakan cek kotak masuk email untuk verifikasi.',
-        'success'
-      );
-      return { ok: true, role: 'peserta', needsEmailConfirmation: true };
+        const rawText = await regRes.text();
+        let regData: { ok?: boolean; email?: string; error?: string } = {};
+        try {
+          regData = rawText ? (JSON.parse(rawText) as typeof regData) : {};
+        } catch {
+          regData = { error: `Respons server tidak valid (HTTP ${regRes.status}).` };
+        }
+
+        if (!regRes.ok || !regData.ok) {
+          const msg = regData.error || 'Pendaftaran akun gagal divalidasi oleh server.';
+          showToast(msg, 'error');
+          return { ok: false, error: msg };
+        }
+
+        const targetEmail = regData.email || emailCheck.normalizedEmail;
+        const { data: signInData, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email: targetEmail,
+            password: account.password,
+          });
+
+        if (signInError || !signInData.user) {
+          const translated = translateSupabaseAuthError(
+            signInError?.message || 'Akun berhasil dibuat, silakan masuk di tab Masuk.'
+          );
+          showToast(translated, 'warning');
+          return { ok: false, error: translated };
+        }
+
+        const resolved = await resolveUserFromSupabase(supabase, signInData.user);
+        syncUserToParticipant(signInData.user, resolved);
+        showToast(
+          `Akun ${cleanName} aktif dan terdaftar. Silakan lanjut daftar lomba.`,
+          'success'
+        );
+        return { ok: true, role: resolved.role, needsEmailConfirmation: false };
+      } catch {
+        const msg = 'Gangguan jaringan saat memvalidasi pendaftaran akun ke server.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
+      }
     },
     [showToast, syncUserToParticipant]
   );
@@ -681,18 +690,30 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         showToast(msg, 'error');
         return { ok: false, error: msg };
       }
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo:
-          typeof window !== 'undefined'
-            ? `${window.location.origin}/reset-password`
-            : undefined,
-      });
+      const emailCheck = validateEmailRules(email);
+      if (!emailCheck.valid) {
+        const msg = emailCheck.error || 'Format email tidak valid.';
+        showToast(msg, 'warning');
+        return { ok: false, error: msg };
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        emailCheck.normalizedEmail,
+        {
+          redirectTo:
+            typeof window !== 'undefined'
+              ? `${window.location.origin}/reset-password`
+              : undefined,
+        }
+      );
       if (error) {
         const translated = translateSupabaseAuthError(error.message);
         showToast(translated, 'error');
         return { ok: false, error: translated };
       }
-      showToast(`Tautan atur ulang sandi dikirim ke ${email.trim()}.`, 'success');
+      showToast(
+        `Tautan atur ulang sandi dikirim ke ${emailCheck.normalizedEmail}.`,
+        'success'
+      );
       return { ok: true };
     },
     [showToast]

@@ -16,6 +16,7 @@ import {
 import { SafeImage } from '@/components/SafeImage';
 import { STITCH_IMAGES } from '@/lib/saidrun-constants';
 import { useSaidRun } from '@/lib/saidrun-store';
+import { validateEmailRules } from '@/lib/email-rules';
 
 function MasukDaftarContent() {
   const router = useRouter();
@@ -138,6 +139,7 @@ function MasukDaftarContent() {
         email: regEmail.trim(),
         phone: regPhone.trim(),
         password: regPassword,
+        agreed: regAgreed,
       });
 
       if (!res.ok) {
@@ -434,9 +436,18 @@ function MasukDaftarContent() {
                   autoComplete="email"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="nama@email.com"
+                  placeholder="nama.asli@gmail.com"
                   className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
                 />
+                {regEmail.trim() && !validateEmailRules(regEmail).valid ? (
+                  <span className="font-label text-label-sm text-light-error">
+                    {validateEmailRules(regEmail).error}
+                  </span>
+                ) : (
+                  <span className="font-body text-body-sm text-light-on-surface-variant">
+                    Gunakan email aktif yang valid, informasi jadwal akan disampaikan melalui Email terdaftar.
+                  </span>
+                )}
               </label>
 
               <label className="flex flex-col gap-1.5">
