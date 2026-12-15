@@ -828,3 +828,167 @@ export function generateUniqueBib(
     token: `SR26-QR-${prefix}${fallbackSuffix}`,
   };
 }
+
+export function generateBibForCategoryChange(
+  nextCategory: RaceCategory,
+  oldBib: string | null,
+  existingRecords: ServerParticipantRecord[]
+): { bib: string; token: string } {
+  const prefix = nextCategory === '5k' ? '5K' : '10K';
+  const usedBibs = new Set<string>(
+    existingRecords
+      .map((r) => (r.bib || '').trim().toUpperCase())
+      .filter(Boolean)
+  );
+
+  const match = (oldBib || '').trim().toUpperCase().match(/^(?:5K|10K)-(\d{4})$/);
+  if (match) {
+    const candidateBib = `${prefix}-${match[1]}`;
+    if (!usedBibs.has(candidateBib)) {
+      return {
+        bib: candidateBib,
+        token: `SR26-QR-${prefix}${match[1]}`,
+      };
+    }
+  }
+
+  return generateUniqueBib(nextCategory, existingRecords);
+}
+
+export async function migrateBibAcrossDatabaseAndStorage(
+  supabaseAdmin: SupabaseClient,
+  params: {
+    userId: string;
+    participantId: string;
+    email: string;
+    oldBib: string;
+    newBib: string;
+  }
+): Promise<void> {
+  const cleanOldBib = params.oldBib.trim().toUpperCase();
+  const cleanNewBib = params.newBib.trim().toUpperCase();
+  if (
+    !BIB_REGEX.test(cleanOldBib) ||
+    !BIB_REGEX.test(cleanNewBib) ||
+    cleanOldBib === cleanNewBib
+  ) {
+    return;
+  }
+
+  // 1. Update email -> BIB registry JSON & Supabase Auth app_metadata.bib
+  await bindEmailToBibServer(supabaseAdmin, params.email, cleanNewBib, params.userId);
+
+  // 2. Update all change_requests rows & storage mirrors for this participant/old BIB
+  try {
+    const allRequests = await listAllChangeRequests(supabaseAdmin);
+    const matchingRequests = allRequests.filter(
+      (cr) =>
+        cr.userId === params.userId ||
+        cr.participantId === params.participantId ||
+        cr.bib.trim().toUpperCase() === cleanOldBib
+    );
+    await Promise.all(
+      matchingRequests.map((cr) =>
+        writeChangeRequestRecord(supabaseAdmin, {
+          ...cr,
+          bib: cleanNewBib,
+        })
+      )
+    );
+  } catch {
+    // Non-blocking fallback if a storage mirror is transiently unavailable
+  }
+
+  // Also run a direct parameterized update on public.change_requests in case any row wasn't returned
+  try {
+    await supabaseAdmin
+      .from('change_requests')
+      .update({ bib: cleanNewBib })
+      .eq('user_id', params.userId);
+  } catch {
+    // Non-blocking if Postgres table isn't provisioned
+  }
+
+  // 3. Move documentation photo files in Storage from bibs/{oldBib}/* to bibs/{newBib}/*
+  try {
+    await ensureDocumentationBucket(supabaseAdmin);
+    const oldFolder = `bibs/${cleanOldBib}`;
+    const newFolder = `bibs/${cleanNewBib}`;
+    const { data: items, error: listErr } = await supabaseAdmin.storage
+      .from(DOCUMENTATION_BUCKET)
+      .list(oldFolder, { limit: 200 });
+
+    if (!listErr && items && items.length > 0) {
+      const fileEntries = items.filter((item) => item.name && !item.name.startsWith('.'));
+      for (const entry of fileEntries) {
+        if (entry.name.includes('/') || entry.name.includes('..')) continue;
+        const oldPath = `${oldFolder}/${entry.name}`;
+        const newPath = `${newFolder}/${entry.name}`;
+        const { error: moveErr } = await supabaseAdmin.storage
+          .from(DOCUMENTATION_BUCKET)
+          .move(oldPath, newPath);
+        if (moveErr) {
+          const { error: copyErr } = await supabaseAdmin.storage
+            .from(DOCUMENTATION_BUCKET)
+            .copy(oldPath, newPath);
+          if (!copyErr) {
+            await supabaseAdmin.storage.from(DOCUMENTATION_BUCKET).remove([oldPath]);
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-blocking if no photos exist for old BIB
+  }
+
+  // 4. Update public.bib_photos rows referencing the old BIB
+  try {
+    const { data: photoRows, error: photoQueryErr } = await supabaseAdmin
+      .from('bib_photos')
+      .select('id, bibs, image_url, title, alt')
+      .contains('bibs', [cleanOldBib]);
+
+    if (!photoQueryErr && Array.isArray(photoRows) && photoRows.length > 0) {
+      await Promise.all(
+        photoRows.map(async (row) => {
+          const currentBibs = Array.isArray(row.bibs) ? row.bibs : [];
+          const nextBibs = Array.from(
+            new Set(
+              currentBibs.map((b) => {
+                const upper = String(b || '').trim().toUpperCase();
+                return upper === cleanOldBib ? cleanNewBib : upper;
+              })
+            )
+          ).filter(Boolean);
+
+          const rawUrl = typeof row.image_url === 'string' ? row.image_url : '';
+          const oldPrefix = `bibs/${cleanOldBib}/`;
+          const nextImageUrl = rawUrl.startsWith(oldPrefix)
+            ? `bibs/${cleanNewBib}/${rawUrl.slice(oldPrefix.length)}`
+            : rawUrl;
+
+          const nextTitle =
+            typeof row.title === 'string'
+              ? row.title.split(cleanOldBib).join(cleanNewBib)
+              : row.title;
+          const nextAlt =
+            typeof row.alt === 'string'
+              ? row.alt.split(cleanOldBib).join(cleanNewBib)
+              : row.alt;
+
+          await supabaseAdmin
+            .from('bib_photos')
+            .update({
+              bibs: nextBibs,
+              image_url: nextImageUrl,
+              title: nextTitle,
+              alt: nextAlt,
+            })
+            .eq('id', row.id);
+        })
+      );
+    }
+  } catch {
+    // Non-blocking if bib_photos table isn't provisioned
+  }
+}

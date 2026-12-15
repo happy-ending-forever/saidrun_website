@@ -30,7 +30,7 @@ export const RACE_PRICING: Record<RaceCategory, Record<ParticipantTier, number>>
     umum: 150000,
   },
   '10k': {
-    civitas: 175000,
+    civitas: 180000,
     alumni: 195000,
     umum: 220000,
   },
@@ -54,6 +54,14 @@ export const CATEGORY_LABELS: Record<RaceCategory, string> = {
   '5k': '5K Fun Run',
   '10k': '10K Competitive',
 };
+
+export function getCategoryUpgradeFee(
+  fromCategory: RaceCategory,
+  toCategory: RaceCategory,
+  tier: ParticipantTier
+): number {
+  return Math.max(0, RACE_PRICING[toCategory][tier] - RACE_PRICING[fromCategory][tier]);
+}
 
 export function formatRupiah(amount: number): string {
   return 'Rp ' + amount.toLocaleString('id-ID');

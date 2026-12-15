@@ -27,10 +27,12 @@ import {
   X,
 } from 'lucide-react';
 import { SafeImage } from '@/components/SafeImage';
+import { PortalLoadingScreen } from '@/components/PortalLoadingScreen';
 import {
   STITCH_IMAGES,
   CATEGORY_LABELS,
   TIER_LABELS,
+  getCategoryUpgradeFee,
   formatRupiah,
   type DocumentationPhoto,
 } from '@/lib/saidrun-constants';
@@ -68,6 +70,7 @@ export default function DashboardAdminPage() {
     stats,
     isAuthenticated,
     authLoading,
+    dataLoading,
     userRole,
     userAccount,
     logoutAccount,
@@ -752,16 +755,12 @@ export default function DashboardAdminPage() {
     },
   ];
 
-  if (authLoading) {
+  if (authLoading || dataLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-light-surface text-light-on-surface p-gutter-md">
-        <div className="flex flex-col items-center gap-gutter-sm text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-light-primary" aria-hidden="true" />
-          <p className="font-body text-body-md text-light-on-surface-variant">
-            Memverifikasi sesi Admin SAID RUN 2026...
-          </p>
-        </div>
-      </div>
+      <PortalLoadingScreen
+        title="Memuat Portal Admin"
+        description="Sedang memverifikasi sesi Admin dan memuat antrean data peserta SAID RUN 2026..."
+      />
     );
   }
 
@@ -1509,7 +1508,17 @@ export default function DashboardAdminPage() {
                   Tidak ada pengajuan perubahan data yang menunggu persetujuan.
                 </div>
               ) : (
-                pendingChanges.map((req) => (
+                pendingChanges.map((req) => {
+                  const matchedParticipant = participants.find((p) => p.id === req.participantId);
+                  const upgradeFee =
+                    req.field === 'category'
+                      ? getCategoryUpgradeFee(
+                          req.oldValue.includes('10K') ? '10k' : '5k',
+                          req.newValue.includes('10K') ? '10k' : '5k',
+                          matchedParticipant?.tier ?? 'umum'
+                        )
+                      : 0;
+                  return (
                   <article
                     key={req.id}
                     className="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md lg:p-gutter-lg flex flex-col md:flex-row md:items-center justify-between gap-gutter-md min-w-0"
@@ -1521,6 +1530,25 @@ export default function DashboardAdminPage() {
                       <p className="font-body text-body-md text-light-on-surface-variant break-words">
                         {req.fieldLabel}: {req.oldValue} → {req.newValue}
                       </p>
+                      {upgradeFee > 0 && (
+                        <span className="inline-block w-fit px-2.5 py-1 rounded bg-warning-container text-on-warning-container font-label text-label-sm">
+                          Tambahan biaya upgrade kategori: {formatRupiah(upgradeFee)} (Periksa
+                          pembayaran QRIS sebelum menyetujui)
+                        </span>
+                      )}
+                      {req.field === 'category' && matchedParticipant?.bib && (
+                        <span className="font-body text-body-sm text-light-on-surface-variant">
+                          Saat disetujui, nomor BIB{' '}
+                          <span className="font-mono text-light-on-surface">
+                            {matchedParticipant.bib}
+                          </span>{' '}
+                          dan seluruh data terkait akan otomatis berpindah ke format{' '}
+                          <span className="font-mono text-light-on-surface">
+                            {req.newValue.includes('10K') ? '10K-xxxx' : '5K-xxxx'}
+                          </span>
+                          .
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm shrink-0">
                       <button
@@ -1539,7 +1567,8 @@ export default function DashboardAdminPage() {
                       </button>
                     </div>
                   </article>
-                ))
+                  );
+                })
               )}
             </section>
           )}

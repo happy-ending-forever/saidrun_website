@@ -324,7 +324,7 @@ export default function HomePage() {
                     Rp 220.000
                   </p>
                   <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-                    Civitas UIN Rp 175.000 • Alumni Rp 195.000 • Umum Rp 220.000
+                    Civitas UIN Rp 180.000 • Alumni Rp 195.000 • Umum Rp 220.000
                   </p>
                 </div>
               </div>

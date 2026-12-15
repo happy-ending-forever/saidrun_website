@@ -20,14 +20,19 @@ import {
   Footprints,
   Flag,
   Camera,
+  Copy,
+  RefreshCw,
 } from 'lucide-react';
 import { SafeImage } from '@/components/SafeImage';
 import { QrCodeGraphic } from '@/components/QrCodeGraphic';
 import { QrCameraScanner } from '@/components/QrCameraScanner';
+import { PortalLoadingScreen } from '@/components/PortalLoadingScreen';
 import {
   STITCH_IMAGES,
+  QRIS_MERCHANT_PAYLOAD,
   CATEGORY_LABELS,
   TIER_LABELS,
+  getCategoryUpgradeFee,
   formatRupiah,
 } from '@/lib/saidrun-constants';
 import { useSaidRun } from '@/lib/saidrun-store';
@@ -42,10 +47,12 @@ export default function DashboardPesertaPage() {
     changeRequests,
     isAuthenticated,
     authLoading,
+    dataLoading,
     userAccount,
     userRole,
     hasRegisteredRace,
     logoutAccount,
+    refreshServerData,
     submitChangeRequest,
     verifyAndClaimOwnRacePack,
     showToast,
@@ -56,11 +63,37 @@ export default function DashboardPesertaPage() {
   // Change request form state
   const [changeField, setChangeField] = useState<'jerseySize' | 'category'>('jerseySize');
   const [newValue, setNewValue] = useState<string>('L');
+  const [submittingChange, setSubmittingChange] = useState(false);
+  const [showCategoryQris, setShowCategoryQris] = useState(false);
+  const [checkingChangeStatus, setCheckingChangeStatus] = useState(false);
+  const [lastStatusCheckedAt, setLastStatusCheckedAt] = useState<string | null>(null);
 
   const participantChanges = changeRequests.filter(
     (r) => r.participantId === activeParticipant.id
   );
   const pendingChangesCount = participantChanges.filter((r) => r.status === 'Menunggu').length;
+  const latestCategoryRequest = participantChanges.find((r) => r.field === 'category') || null;
+  const hasPendingCategoryChange = participantChanges.some(
+    (r) => r.field === 'category' && r.status === 'Menunggu'
+  );
+  const showCategoryPaymentPanel = showCategoryQris || hasPendingCategoryChange;
+
+  const selectedCategoryFee =
+    changeField === 'category'
+      ? getCategoryUpgradeFee(
+          activeParticipant.category,
+          newValue.includes('10K') ? '10k' : '5k',
+          activeParticipant.tier
+        )
+      : 0;
+
+  const latestCategoryFee = latestCategoryRequest
+    ? getCategoryUpgradeFee(
+        latestCategoryRequest.oldValue.includes('10K') ? '10k' : '5k',
+        latestCategoryRequest.newValue.includes('10K') ? '10k' : '5k',
+        activeParticipant.tier
+      )
+    : selectedCategoryFee;
 
   const handleFieldSelect = (field: 'jerseySize' | 'category') => {
     setChangeField(field);
@@ -71,9 +104,42 @@ export default function DashboardPesertaPage() {
     }
   };
 
-  const handleSubmitChange = (e: React.FormEvent) => {
+  const handleSubmitChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    void submitChangeRequest(changeField, newValue);
+    const currentVal =
+      changeField === 'jerseySize'
+        ? activeParticipant.jerseySize
+        : CATEGORY_LABELS[activeParticipant.category];
+    if (newValue === currentVal) {
+      showToast('Pilih nilai baru yang berbeda dari data Anda saat ini.', 'warning');
+      return;
+    }
+
+    setSubmittingChange(true);
+    const res = await submitChangeRequest(changeField, newValue);
+    setSubmittingChange(false);
+
+    if (res.ok && changeField === 'category') {
+      setShowCategoryQris(true);
+    }
+  };
+
+  const handleCheckChangeStatus = async () => {
+    setCheckingChangeStatus(true);
+    try {
+      await refreshServerData();
+      router.refresh();
+      setLastStatusCheckedAt(
+        new Date().toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      );
+      showToast('Data & status perubahan berhasil diperbarui dari server.', 'success');
+    } finally {
+      setCheckingChangeStatus(false);
+    }
   };
 
   const handleDownloadCertificate = () => {
@@ -141,16 +207,12 @@ export default function DashboardPesertaPage() {
 
   const isVerified = activeParticipant.status === 'Terverifikasi';
 
-  if (authLoading) {
+  if (authLoading || dataLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-light-surface text-light-on-surface p-gutter-md">
-        <div className="flex flex-col items-center gap-gutter-sm text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-light-primary" aria-hidden="true" />
-          <p className="font-body text-body-md text-light-on-surface-variant">
-            Memverifikasi akun peserta SAID RUN 2026...
-          </p>
-        </div>
-      </div>
+      <PortalLoadingScreen
+        title="Memuat Dashboard Peserta"
+        description="Sedang memverifikasi akun dan mengambil status pendaftaran, nomor BIB, serta E-Ticket SAID RUN 2026 Anda..."
+      />
     );
   }
 
@@ -723,15 +785,150 @@ export default function DashboardPesertaPage() {
                   </label>
                 </div>
 
+                {changeField === 'category' && (
+                  <div className="rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low p-gutter-md flex flex-col gap-1">
+                    <span className="font-label text-label-md text-light-on-surface">
+                      {selectedCategoryFee > 0
+                        ? `Biaya Tambahan Perubahan Kategori: ${formatRupiah(selectedCategoryFee)}`
+                        : 'Tidak Ada Biaya Tambahan (Rp 0)'}
+                    </span>
+                    <p className="font-body text-body-md text-light-on-surface-variant">
+                      {selectedCategoryFee > 0
+                        ? `Upgrade dari ${CATEGORY_LABELS[activeParticipant.category]} ke ${newValue} dikenakan selisih biaya ${formatRupiah(selectedCategoryFee)}. QRIS pembayaran akan langsung tampil setelah Anda mengirim pengajuan, dan nomor BIB Anda akan otomatis diperbarui sesuai kategori baru setelah disetujui Admin.`
+                        : `Perubahan dari ${CATEGORY_LABELS[activeParticipant.category]} ke ${newValue} tidak dikenakan biaya tambahan dan tetap memerlukan persetujuan Admin (nomor BIB akan disesuaikan otomatis saat disetujui).`}
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    className="w-full sm:w-auto px-5 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container text-center sm:whitespace-nowrap"
+                    disabled={submittingChange}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60 text-center sm:whitespace-nowrap"
                   >
-                    Kirim Pengajuan Perubahan
+                    {submittingChange && (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {submittingChange ? 'Mengirim Pengajuan...' : 'Kirim Pengajuan Perubahan'}
+                    </span>
                   </button>
                 </div>
               </form>
+
+              {showCategoryPaymentPanel && (
+                <div className="rounded-xl border border-light-outline-variant/60 bg-light-surface-container-low/60 p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-lg">
+                  <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant/40 pb-gutter-md">
+                    <div>
+                      <h3 className="font-headline text-title-lg text-light-on-surface">
+                        Pembayaran QRIS Perubahan Kategori Lomba
+                      </h3>
+                      <p className="font-body text-body-md text-light-on-surface-variant">
+                        {latestCategoryRequest
+                          ? `${latestCategoryRequest.oldValue} → ${latestCategoryRequest.newValue}`
+                          : `Pengajuan ke ${newValue}`}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-3 py-1 rounded-full font-label text-label-sm shrink-0 ${
+                        latestCategoryRequest?.status === 'Disetujui'
+                          ? 'bg-success-container text-on-success-container'
+                          : latestCategoryRequest?.status === 'Ditolak'
+                          ? 'bg-light-error-container text-light-on-error-container'
+                          : 'bg-warning-container text-on-warning-container'
+                      }`}
+                    >
+                      Status: {latestCategoryRequest?.status || 'Menunggu'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-center">
+                    <div className="bg-light-surface-container-lowest rounded-lg p-gutter-md sm:p-gutter-lg flex flex-col items-center gap-gutter-sm border border-light-outline-variant/60">
+                      <div className="w-full max-w-[240px] rounded-lg overflow-hidden bg-white border border-light-outline-variant/50 shadow-xs">
+                        <SafeImage
+                          src={STITCH_IMAGES.qrisPayment}
+                          alt="QRIS Pembayaran HMPS Sains Data UIN (NMID: ID1026484112085)"
+                          width={260}
+                          height={380}
+                          className="w-full h-auto object-contain"
+                        />
+                      </div>
+                      <span className="font-mono text-mono-md text-light-on-surface tabular-nums break-all text-center pt-1">
+                        ID: {activeParticipant.trxId || latestCategoryRequest?.id || 'TRX-SR26'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(QRIS_MERCHANT_PAYLOAD);
+                          showToast('Kode string QRIS berhasil disalin.', 'success');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-primary hover:bg-light-surface-container"
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Salin Kode QRIS</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col gap-gutter-md min-w-0">
+                      {latestCategoryFee > 0 ? (
+                        <p className="font-body text-body-md text-light-on-surface-variant">
+                          Pindai kode QRIS menggunakan aplikasi e-wallet atau mobile banking Anda
+                          sebesar{' '}
+                          <strong className="text-light-on-surface font-mono tabular-nums">
+                            {formatRupiah(latestCategoryFee)}
+                          </strong>{' '}
+                          (selisih biaya upgrade kategori lomba). Setelah pembayaran diverifikasi
+                          Admin, kategori lomba Anda akan diperbarui.
+                        </p>
+                      ) : (
+                        <p className="font-body text-body-md text-light-on-surface-variant">
+                          Perubahan kategori ini memiliki selisih biaya{' '}
+                          <strong className="text-light-on-surface font-mono tabular-nums">
+                            {formatRupiah(0)}
+                          </strong>
+                          . Pengajuan Anda sudah tercatat dan menunggu persetujuan Admin.
+                        </p>
+                      )}
+
+                      <div className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-md flex flex-col gap-1">
+                        <span className="font-label text-label-sm text-light-on-surface-variant">
+                          Kategori &amp; BIB Aktif Saat Ini
+                        </span>
+                        <span className="font-title text-title-md text-light-on-surface">
+                          {CATEGORY_LABELS[activeParticipant.category]} • BIB{' '}
+                          <span className="font-mono tabular-nums">
+                            {activeParticipant.bib || 'Menunggu Verifikasi'}
+                          </span>
+                        </span>
+                        {lastStatusCheckedAt && (
+                          <span className="font-body text-body-sm text-light-on-surface-variant">
+                            Terakhir dicek pukul {lastStatusCheckedAt}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-gutter-sm border-t border-light-outline-variant/40 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckChangeStatus()}
+                      disabled={checkingChangeStatus}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60 text-center"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 shrink-0 ${checkingChangeStatus ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {checkingChangeStatus
+                          ? 'Memeriksa Status Terbaru...'
+                          : 'Cek Status Perubahan Data'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {participantChanges.length > 0 && (
                 <div className="pt-gutter-md border-t border-light-outline-variant/40 flex flex-col gap-gutter-sm">

@@ -89,6 +89,7 @@ interface SaidRunContextValue {
   userRole: UserRole;
   isAuthenticated: boolean;
   authLoading: boolean;
+  dataLoading: boolean;
   authUserId: string | null;
   isPasswordRecovery: boolean;
   stats: {
@@ -133,7 +134,10 @@ interface SaidRunContextValue {
     tokenOrBib: string
   ) => Promise<{ ok: boolean; message: string; participant?: ParticipantRecord }>;
   verifyAndClaimOwnRacePack: (scannedQr: string) => Promise<{ ok: boolean; message: string }>;
-  submitChangeRequest: (field: 'jerseySize' | 'category', newValue: string) => Promise<void>;
+  submitChangeRequest: (
+    field: 'jerseySize' | 'category',
+    newValue: string
+  ) => Promise<{ ok: boolean; changeRequest?: DataChangeRequest; error?: string }>;
   resolveChangeRequest: (requestId: string, approve: boolean) => Promise<void>;
   showToast: (text: string, tone?: 'success' | 'warning' | 'error') => void;
 }
@@ -284,6 +288,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -292,6 +297,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setIsAuthenticated(false);
         setAuthUserId(null);
+        setLoadedUserId(null);
         setUserRole('peserta');
         setUserAccount({ fullName: '', email: '', phone: '' });
         setParticipants([]);
@@ -427,12 +433,16 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
     await refreshSummaryStats();
 
     const supabase = getSupabaseClient();
-    if (!supabase || !isAuthenticated || !authUserId) return;
+    const targetUserId = authUserId;
+    if (!supabase || !isAuthenticated || !targetUserId) return;
 
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
-      if (!accessToken) return;
+      if (!accessToken) {
+        setLoadedUserId(targetUserId);
+        return;
+      }
 
       const res = await fetch('/api/registrations', {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -533,6 +543,8 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
       setChangeRequests(serverChangeRequests);
     } catch {
       showToast('Gangguan jaringan saat memuat data pendaftaran dari server.', 'error');
+    } finally {
+      setLoadedUserId(targetUserId);
     }
   }, [
     authUserId,
@@ -559,6 +571,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         ) || null
       : null;
   const hasRegisteredRace = Boolean(registeredParticipant);
+  const dataLoading = Boolean(isAuthenticated && authUserId && loadedUserId !== authUserId);
 
   const activeParticipant = registeredParticipant || EMPTY_PARTICIPANT;
 
@@ -1103,25 +1116,31 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitChangeRequest = useCallback(
-    async (field: 'jerseySize' | 'category', newValue: string) => {
+    async (
+      field: 'jerseySize' | 'category',
+      newValue: string
+    ): Promise<{ ok: boolean; changeRequest?: DataChangeRequest; error?: string }> => {
       const current = activeParticipant;
       if (!hasRegisteredRace || !current.id) {
-        showToast('Data kepesertaan tidak ditemukan.', 'error');
-        return;
+        const msg = 'Data kepesertaan tidak ditemukan.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
       }
 
       const supabase = getSupabaseClient();
       if (!supabase) {
-        showToast('Konfigurasi Supabase belum tersedia.', 'error');
-        return;
+        const msg = 'Konfigurasi Supabase belum tersedia.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
       }
 
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const accessToken = sessionData.session?.access_token;
         if (!accessToken) {
-          showToast('Sesi login Anda berakhir. Silakan masuk kembali.', 'error');
-          return;
+          const msg = 'Sesi login Anda berakhir. Silakan masuk kembali.';
+          showToast(msg, 'error');
+          return { ok: false, error: msg };
         }
 
         const res = await fetch('/api/change-requests', {
@@ -1138,14 +1157,18 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           error?: string;
         };
         if (!res.ok || !data.changeRequest) {
-          showToast(data.error || 'Gagal mengirim pengajuan perubahan data.', 'error');
-          return;
+          const msg = data.error || 'Gagal mengirim pengajuan perubahan data.';
+          showToast(msg, 'error');
+          return { ok: false, error: msg };
         }
         const created = data.changeRequest;
         setChangeRequests((prev) => [created, ...prev]);
         showToast('Pengajuan perubahan data dikirim ke antrean Admin.', 'success');
+        return { ok: true, changeRequest: created };
       } catch {
-        showToast('Gagal menghubungi server saat mengirim pengajuan.', 'error');
+        const msg = 'Gagal menghubungi server saat mengirim pengajuan.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
       }
     },
     [activeParticipant, hasRegisteredRace, showToast]
@@ -1193,11 +1216,17 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         const updatedReq = data.changeRequest;
+        const updatedP = data.participant ?? null;
         setChangeRequests((prev) =>
-          prev.map((r) => (r.id === requestId ? updatedReq : r))
+          prev.map((r) => {
+            if (r.id === requestId) return updatedReq;
+            if (updatedP && updatedP.bib && r.participantId === updatedP.id) {
+              return { ...r, bib: updatedP.bib };
+            }
+            return r;
+          })
         );
-        if (data.participant) {
-          const updatedP = data.participant;
+        if (updatedP) {
           setParticipants((prev) =>
             prev.map((p) => (p.id === updatedP.id ? updatedP : p))
           );
@@ -1205,7 +1234,9 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         void refreshSummaryStats();
         showToast(
           approve
-            ? `Perubahan data ${targetReq.participantName} disetujui.`
+            ? updatedP?.bib && targetReq.field === 'category'
+              ? `Perubahan data ${targetReq.participantName} disetujui (BIB baru: ${updatedP.bib}).`
+              : `Perubahan data ${targetReq.participantName} disetujui.`
             : `Pengajuan perubahan ${targetReq.participantName} ditolak.`,
           approve ? 'success' : 'warning'
         );
@@ -1265,6 +1296,7 @@ export function SaidRunProvider({ children }: { children: React.ReactNode }) {
         userRole,
         isAuthenticated,
         authLoading,
+        dataLoading,
         authUserId,
         isPasswordRecovery,
         stats,

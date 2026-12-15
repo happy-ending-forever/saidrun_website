@@ -15,6 +15,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { SafeImage } from '@/components/SafeImage';
+import { PortalLoadingScreen } from '@/components/PortalLoadingScreen';
 import {
   STITCH_IMAGES,
   QRIS_MERCHANT_PAYLOAD,
@@ -40,6 +41,7 @@ function RegistrationWizardContent() {
     userRole,
     isAuthenticated,
     authLoading,
+    dataLoading,
     registeredParticipant,
     stats,
     submitRegistration,
@@ -207,16 +209,13 @@ function RegistrationWizardContent() {
     { num: 4 as const, label: 'Pembayaran QRIS' },
   ];
 
-  if (authLoading) {
+  if (authLoading || dataLoading) {
     return (
-      <main className="flex-1 flex items-center justify-center p-gutter-md">
-        <div className="flex flex-col items-center gap-gutter-sm text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-light-primary" aria-hidden="true" />
-          <p className="font-body text-body-md text-light-on-surface-variant">
-            Memeriksa status akun peserta...
-          </p>
-        </div>
-      </main>
+      <PortalLoadingScreen
+        inline
+        title="Memeriksa Status Pendaftaran"
+        description="Sedang memastikan riwayat pendaftaran lomba SAID RUN 2026 Anda dari server..."
+      />
     );
   }
 

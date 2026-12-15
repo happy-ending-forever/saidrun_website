@@ -334,10 +334,13 @@ export async function GET(req: NextRequest) {
     }
 
     // Participant role: STRICTLY bound to their own BIB only (ignores ?bib= query param)
-    let ownBib = caller.appBib;
-    if (!ownBib && caller.email) {
+    let ownBib: string | null = null;
+    if (caller.email) {
       const registry = await readBibRegistry(caller.supabaseAdmin);
       ownBib = registry[caller.email] || null;
+    }
+    if (!ownBib) {
+      ownBib = caller.appBib;
     }
 
     if (!ownBib) {

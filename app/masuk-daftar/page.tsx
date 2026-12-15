@@ -14,6 +14,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { SafeImage } from '@/components/SafeImage';
+import { PortalLoadingScreen } from '@/components/PortalLoadingScreen';
 import { STITCH_IMAGES } from '@/lib/saidrun-constants';
 import { useSaidRun } from '@/lib/saidrun-store';
 import { validateEmailRules } from '@/lib/email-rules';
@@ -32,6 +33,7 @@ function MasukDaftarContent() {
     resetPassword,
     logoutAccount,
     isAuthenticated,
+    dataLoading,
     userAccount,
     userRole,
     hasRegisteredRace,
@@ -56,6 +58,7 @@ function MasukDaftarContent() {
 
   // Submission & feedback states
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmationNotice, setConfirmationNotice] = useState<string | null>(
@@ -104,6 +107,7 @@ function MasukDaftarContent() {
         setFormError(res.error || 'Gagal masuk ke akun.');
         return;
       }
+      setIsRedirecting(true);
       if (res.role === 'admin') {
         router.replace('/dashboard-admin');
       } else {
@@ -184,6 +188,16 @@ function MasukDaftarContent() {
     }
   };
 
+  if (isRedirecting) {
+    return (
+      <PortalLoadingScreen
+        inline
+        title="Masuk Berhasil, Menyiapkan Portal"
+        description="Sedang memuat akun dan status pendaftaran lomba SAID RUN 2026 Anda. Mohon tunggu sebentar..."
+      />
+    );
+  }
+
   return (
     <main className="flex-1 flex items-center justify-center p-gutter-md sm:p-gutter-lg lg:p-gutter-xl">
       <div className="w-full max-w-md bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/60 p-gutter-md sm:p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg">
@@ -209,6 +223,11 @@ function MasukDaftarContent() {
                 >
                   Buka Dashboard Admin
                 </Link>
+              ) : dataLoading ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  <span>Memuat status...</span>
+                </span>
               ) : hasRegisteredRace ? (
                 <Link
                   href="/dashboard-peserta"

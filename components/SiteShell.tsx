@@ -14,7 +14,7 @@ interface TopNavbarProps {
 
 export function TopNavbar({ variant = 'subpage' }: TopNavbarProps) {
   const pathname = usePathname();
-  const { isAuthenticated, userAccount, userRole, hasRegisteredRace, logoutAccount } =
+  const { isAuthenticated, dataLoading, userAccount, userRole, hasRegisteredRace, logoutAccount } =
     useSaidRun();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -113,6 +113,13 @@ export function TopNavbar({ variant = 'subpage' }: TopNavbarProps) {
                   className="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-5 sm:py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm sm:text-label-lg hover:bg-light-primary-container transition-colors duration-100 whitespace-nowrap shrink-0"
                 >
                   Dashboard Admin
+                </Link>
+              ) : dataLoading ? (
+                <Link
+                  href="/dashboard-peserta"
+                  className="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-5 sm:py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm sm:text-label-lg hover:bg-light-primary-container transition-colors duration-100 whitespace-nowrap shrink-0"
+                >
+                  Portal Peserta
                 </Link>
               ) : hasRegisteredRace ? (
                 <Link

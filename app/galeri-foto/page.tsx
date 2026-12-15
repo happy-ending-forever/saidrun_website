@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   Download,
   X,
-  Loader2,
   LogIn,
   ShieldAlert,
   ArrowLeft,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { TopNavbar, SiteFooter } from '@/components/SiteShell';
 import { SafeImage } from '@/components/SafeImage';
+import { PortalLoadingScreen } from '@/components/PortalLoadingScreen';
 import type { DocumentationPhoto } from '@/lib/saidrun-constants';
 import { useSaidRun } from '@/lib/saidrun-store';
 import { getSupabaseClient, isSafeImageUrl } from '@/lib/supabase';
@@ -24,6 +24,7 @@ export default function GaleriFotoPage() {
     activeParticipant,
     isAuthenticated,
     authLoading,
+    dataLoading,
     userRole,
     userAccount,
     hasRegisteredRace,
@@ -137,18 +138,15 @@ export default function GaleriFotoPage() {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || dataLoading) {
     return (
       <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
         <TopNavbar variant="subpage" />
-        <main className="flex-1 flex items-center justify-center p-gutter-md">
-          <div className="flex flex-col items-center gap-gutter-sm text-center">
-            <Loader2 className="w-8 h-8 animate-spin text-light-primary" aria-hidden="true" />
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              Memeriksa akses galeri dokumentasi peserta...
-            </p>
-          </div>
-        </main>
+        <PortalLoadingScreen
+          inline
+          title="Menyiapkan Galeri Foto BIB"
+          description="Sedang memverifikasi akun dan nomor BIB kepesertaan Anda dari server..."
+        />
         <SiteFooter variant="galeri" />
       </div>
     );

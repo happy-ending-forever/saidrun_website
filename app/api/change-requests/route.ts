@@ -2,6 +2,10 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   authenticateSupabaseCaller,
+  computeServerTotalAmount,
+  generateBibForCategoryChange,
+  listAllRegistrations,
+  migrateBibAcrossDatabaseAndStorage,
   readChangeRequestById,
   readRegistrationByUserId,
   writeChangeRequestRecord,
@@ -60,6 +64,13 @@ export async function POST(req: NextRequest) {
         : registration.category === '5k'
         ? '5K Fun Run'
         : '10K Competitive';
+
+    if (newValue === oldValue) {
+      return NextResponse.json(
+        { error: 'Nilai baru yang diajukan sama dengan data Anda saat ini.' },
+        { status: 400 }
+      );
+    }
 
     const createdAt = new Date().toLocaleDateString('id-ID', {
       day: '2-digit',
@@ -127,7 +138,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updatedReq: ServerChangeRequest = {
+    let updatedReq: ServerChangeRequest = {
       ...existingReq,
       status: approve ? 'Disetujui' : 'Ditolak',
     };
@@ -143,16 +154,53 @@ export async function PATCH(req: NextRequest) {
             jerseySize: existingReq.newValue as JerseySize,
             updatedAt: new Date().toISOString(),
           };
+          await writeRegistrationRecord(caller.supabaseAdmin, updatedParticipant);
         } else if (existingReq.field === 'category') {
           const nextCat: RaceCategory = existingReq.newValue.includes('10K') ? '10k' : '5k';
+          const nextTotals = computeServerTotalAmount({
+            category: nextCat,
+            tier: reg.tier,
+            hasInsurance: reg.hasInsurance,
+            promoCode: reg.promoCode,
+          });
+
+          const oldBib = reg.bib ? reg.bib.trim().toUpperCase() : null;
+          const expectedPrefix = nextCat === '5k' ? '5K-' : '10K-';
+          let nextBib = reg.bib;
+          let nextToken = reg.token;
+
+          if (oldBib && !oldBib.startsWith(expectedPrefix)) {
+            const allRecords = await listAllRegistrations(caller.supabaseAdmin);
+            const reassigned = generateBibForCategoryChange(nextCat, oldBib, allRecords);
+            nextBib = reassigned.bib;
+            nextToken = reassigned.token;
+          }
+
           updatedParticipant = {
             ...reg,
             category: nextCat,
+            bib: nextBib,
+            token: nextToken,
+            totalAmount: nextTotals.totalAmount,
+            paidAmount: reg.status === 'Terverifikasi' ? nextTotals.totalAmount : reg.paidAmount,
             updatedAt: new Date().toISOString(),
           };
-        }
-        if (updatedParticipant) {
           await writeRegistrationRecord(caller.supabaseAdmin, updatedParticipant);
+
+          if (oldBib && nextBib && oldBib !== nextBib) {
+            await migrateBibAcrossDatabaseAndStorage(caller.supabaseAdmin, {
+              userId: reg.userId,
+              participantId: reg.id,
+              email: reg.email,
+              oldBib,
+              newBib: nextBib,
+            });
+            updatedReq = {
+              ...updatedReq,
+              bib: nextBib,
+            };
+            await writeChangeRequestRecord(caller.supabaseAdmin, updatedReq);
+          }
         }
       }
     }
